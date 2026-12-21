@@ -147,7 +147,7 @@ export function SecurityAccessModal({
           <div className="flex items-center gap-2.5">
             <Shield className="h-4 w-4 text-blue-400" />
             <h2 id="sec-modal-title" className="text-sm font-semibold text-white">
-              Security & Access Control (R0.2)
+              Security & Access Control (R0.2.1)
             </h2>
           </div>
           <button
@@ -242,12 +242,12 @@ export function SecurityAccessModal({
                   {audit?.chainValid ? (
                     <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
                       <CheckCircle2 className="h-4 w-4" />
-                      SHA-256 Hash Chain สมบูรณ์ ({audit.verifiedCount} รายการล่าสุด)
+                      Append-Only NDJSON Hash Chain สมบูรณ์ ({audit.totalEntries} รายการทั้งหมด)
                     </span>
                   ) : audit ? (
                     <span className="inline-flex items-center gap-1.5 text-rose-400 font-medium">
                       <AlertTriangle className="h-4 w-4" />
-                      พบความผิดปกติของ Hash Chain ที่ {audit.brokenAtId}
+                      พบความผิดปกติของ Audit Ledger ที่ {audit.brokenAtId}
                     </span>
                   ) : (
                     <span className="text-slate-400">กำลังตรวจสอบ...</span>
@@ -263,6 +263,49 @@ export function SecurityAccessModal({
                   ตรวจซ้ำ
                 </button>
               </div>
+
+              {audit && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
+                  <div className="rounded-lg border border-[#1E2636] bg-[#0B0E14] px-3.5 py-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                      Ledger Entries
+                    </p>
+                    <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+                      {audit.totalEntries} <span className="text-[11px] font-normal text-slate-400">(verified {audit.verifiedCount})</span>
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#1E2636] bg-[#0B0E14] px-3.5 py-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                      Checkpoint Anchor
+                    </p>
+                    <p
+                      className={`mt-1 font-mono text-xs font-semibold ${
+                        audit.checkpointMatched ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {audit.checkpoint
+                        ? `seq #${audit.checkpoint.seq} · ${audit.checkpoint.lastHash.slice(0, 10)}…`
+                        : 'No checkpoint'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#1E2636] bg-[#0B0E14] px-3.5 py-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                      External Anchor
+                    </p>
+                    <p
+                      className={`mt-1 font-mono text-xs font-semibold ${
+                        audit.checkpoint?.externalAnchorConfigured
+                          ? 'text-cyan-400'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {audit.checkpoint?.externalAnchorConfigured
+                        ? 'HTTPS Webhook Active'
+                        : 'Local File Only'}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="overflow-x-auto rounded-lg border border-[#1E2636]">
                 <table className="w-full text-left border-collapse text-xs">

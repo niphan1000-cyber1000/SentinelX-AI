@@ -251,13 +251,13 @@ export default function App() {
         scanning={scanning}
       />
 
-      {/* Transparent R0.2 Mode Strip */}
+      {/* Transparent R0.2.1 Mode Strip */}
       <div className="border-b border-[#1A2231] bg-[#0D1119]">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px] sm:px-6">
           <p className="text-slate-400">
-            <span className="font-mono font-semibold text-amber-300">R0.2 Simulation Mode</span>
+            <span className="font-mono font-semibold text-amber-300">R0.2.1 Simulation Mode</span>
             {' · '}
-            Auth/RBAC/Rate Limit/Prompt Guard/Audit Hash Chain ทำงานจริงบนเซิร์ฟเวอร์ — Firewall WFP และ Windows EDR ยังเป็นข้อมูลจำลอง
+            Auth/RBAC/Trusted Proxy/Prompt Guard/Append-Only Audit Checkpoint ทำงานจริงบนเซิร์ฟเวอร์ — Firewall WFP และ Windows EDR ยังเป็นข้อมูลจำลอง
           </p>
           <button
             type="button"

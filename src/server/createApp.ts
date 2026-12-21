@@ -6,12 +6,11 @@ import { evaluateTraffic, validateFirewallRuleInput } from '../utils/firewallEng
 import { recalculateEndpointRisk } from '../utils/securityMetrics.ts';
 import { runAiIncidentTriage, runAiSocChat } from './geminiClient.ts';
 import { AuthStore } from './authStore.ts';
+import { AuditLedger } from './auditLedger.ts';
 import {
-  createChainedAuditEntry,
   hasPermission,
   sanitizeSingleLine,
   SlidingWindowRateLimiter,
-  verifyAuditChain,
   type Permission,
 } from './securityGuard.ts';
 import type {
@@ -36,19 +35,34 @@ interface AuthenticatedRequest extends Request {
 export interface CreateAppOptions {
   dataDir?: string;
   sessionSecret?: string;
+  isProduction?: boolean;
+  enforceProductionConfig?: boolean;
+  trustProxy?: boolean | number | string | string[];
+  externalAuditAnchorUrl?: string;
   authRateLimitMax?: number;
   apiRateLimitMax?: number;
   aiRateLimitMax?: number;
 }
 
 const PLATFORM_MODE: NonNullable<SecurityState['platformMode']> = {
-  release: 'R0.2-security-foundation',
+  release: 'R0.2.1-security-hardening',
   firewallEnforcement: 'simulation',
   edrResponse: 'simulation',
   persistence: 'json-file',
+  auditStorage: 'append-only-ndjson',
   auth: 'session-rbac',
   aiSafety: 'prompt-injection-guarded',
 };
+
+export function parseTrustProxySetting(raw: string | undefined): boolean | number | string {
+  if (!raw || !raw.trim()) return false;
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false' || lower === '0' || lower === 'off') return false;
+  if (lower === 'true') return true;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  return trimmed;
+}
 
 function nowTimeStr(): string {
   const d = new Date();
@@ -68,11 +82,8 @@ function nowDateTimeStr(): string {
 }
 
 function clientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim().slice(0, 64);
-  }
-  return (req.socket?.remoteAddress || 'unknown').slice(0, 64);
+  const raw = req.ip || req.socket?.remoteAddress || 'unknown';
+  return raw.replace(/^::ffff:/, '').slice(0, 64);
 }
 
 function loadState(stateFile: string): SecurityState {
@@ -111,8 +122,22 @@ function saveState(dataDir: string, stateFile: string, state: SecurityState): vo
 export function createSentinelXApp(options: CreateAppOptions = {}) {
   const dataDir = options.dataDir ?? path.resolve(process.cwd(), 'data');
   const stateFile = path.join(dataDir, 'sentinelx-state.json');
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === 'production';
+  const trustProxySetting =
+    options.trustProxy !== undefined
+      ? options.trustProxy
+      : parseTrustProxySetting(process.env.TRUST_PROXY);
 
-  const authStore = new AuthStore(dataDir, options.sessionSecret);
+  const authStore = new AuthStore(dataDir, {
+    sessionSecret: options.sessionSecret,
+    isProduction,
+  });
+
+  if (isProduction && options.enforceProductionConfig !== false) {
+    authStore.assertProductionConfig();
+  }
+
+  const auditLedger = new AuditLedger(dataDir, options.externalAuditAnchorUrl);
   let state: SecurityState = loadState(stateFile);
   saveState(dataDir, stateFile, state);
 
@@ -133,8 +158,7 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
     mode?: 'simulation' | 'console' | 'ai' | 'security';
   }): void {
     const user = params.req?.authUser;
-    const entry = createChainedAuditEntry({
-      previousEntries: state.auditLog,
+    const entry = auditLedger.append({
       timestamp: nowTimeStr(),
       actor: params.actor ?? user?.displayName ?? user?.username ?? 'System',
       actorId: params.actorId ?? user?.id,
@@ -147,9 +171,9 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
       target: params.target,
       details: params.details,
     });
+    // Keep recent snapshot inside state for fast Overview rendering; full immutable history stays in NDJSON ledger
     state.auditLog.unshift(entry);
-    // Keep up to 200 structured records so audit trail remains verifiable and bounded
-    state.auditLog = state.auditLog.slice(0, 200);
+    state.auditLog = state.auditLog.slice(0, 100);
   }
 
   function applyRateLimit(
@@ -222,7 +246,7 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
   }
 
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', trustProxySetting);
   app.disable('x-powered-by');
 
   // Security headers (omits X-Frame-Options for AI Studio iframe preview compatibility)
@@ -251,9 +275,15 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
     next(err);
   });
 
-  // Public health check (no sensitive data)
+  // Public health check (no secrets exposed)
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, release: PLATFORM_MODE.release });
+    res.json({
+      ok: true,
+      release: PLATFORM_MODE.release,
+      sessionMode: authStore.getSessionMode(),
+      trustProxyEnabled: trustProxySetting !== false,
+      auditAnchorConfigured: auditLedger.hasExternalAnchor(),
+    });
   });
 
   // --- Authentication & Session Routes ---
@@ -263,6 +293,7 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
     res.json({
       initialized: authStore.isInitialized(),
       setupRequired: authStore.isSetupRequired(),
+      productionSetupLocked: authStore.isSetupLockedByProduction(),
       envPasscodeEnabled: authStore.isEnvPasscodeConfigured(),
       sessionUser: verified?.user ?? null,
     });
@@ -433,18 +464,14 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
     },
   );
 
-  // --- Audit Trail Verification ---
+  // --- Audit Trail Full Ledger Verification ---
 
   app.get(
     '/api/audit',
     requireAuth,
     requirePermission('audit:read'),
     (_req: AuthenticatedRequest, res) => {
-      const verification = verifyAuditChain(state.auditLog);
-      res.json({
-        entries: state.auditLog,
-        ...verification,
-      });
+      res.json(auditLedger.verify(100));
     },
   );
 
@@ -468,10 +495,12 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
       appendAudit({
         req,
         category: 'Security',
-        action: 'รีเซ็ตข้อมูลสถานะกลับสู่ค่าเริ่มต้น',
+        action: 'รีเซ็ตข้อมูลสถานะกลับสู่ค่าเริ่มต้น (Immutable Audit ไม่ถูกลบ)',
         target: 'sentinelx-state',
         mode: 'console',
       });
+      // Sync visible audit tail from append-only ledger so reset never hides prior history
+      state.auditLog = auditLedger.recent(100);
       saveState(dataDir, stateFile, state);
       res.json(state);
     },
@@ -1074,5 +1103,5 @@ export function createSentinelXApp(options: CreateAppOptions = {}) {
     },
   );
 
-  return { app, authStore, getState: () => state };
+  return { app, authStore, auditLedger, getState: () => state };
 }

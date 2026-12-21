@@ -16,6 +16,7 @@ export interface AuthUser {
 export interface AuthStatusResponse {
   initialized: boolean;
   setupRequired: boolean;
+  productionSetupLocked?: boolean;
   envPasscodeEnabled: boolean;
   sessionUser: AuthUser | null;
 }
@@ -155,6 +156,7 @@ export type AuditCategory = 'Firewall' | 'EDR' | 'Incident' | 'AI' | 'Auth' | 'S
 
 export interface AuditAction {
   id: string;
+  seq?: number;
   timestamp: string;
   recordedAt?: string;
   actor: string;
@@ -171,10 +173,21 @@ export interface AuditAction {
   hash?: string;
 }
 
+export interface AuditCheckpoint {
+  seq: number;
+  lastId: string;
+  lastHash: string;
+  updatedAt: string;
+  externalAnchorConfigured: boolean;
+}
+
 export interface AuditVerificationResponse {
   entries: AuditAction[];
   chainValid: boolean;
   verifiedCount: number;
+  totalEntries: number;
+  checkpointMatched: boolean;
+  checkpoint: AuditCheckpoint | null;
   brokenAtId: string | null;
 }
 
@@ -190,6 +203,7 @@ export interface SecurityState {
     firewallEnforcement: 'simulation';
     edrResponse: 'simulation';
     persistence: 'json-file';
+    auditStorage?: 'append-only-ndjson';
     auth: 'session-rbac';
     aiSafety: 'prompt-injection-guarded';
   };

@@ -43,21 +43,67 @@ export function toPublicUser(user: StoredUser): AuthUser {
   };
 }
 
+export interface AuthStoreOptions {
+  sessionSecret?: string;
+  isProduction?: boolean;
+}
+
 export class AuthStore {
   private readonly authFile: string;
   private readonly sessionSecret: string;
+  private readonly isProduction: boolean;
+  private readonly sessionMode: 'env-secret' | 'ephemeral-dev';
   private readonly sessions = new Map<string, ActiveSession>();
   private data: AuthStoreData;
 
-  constructor(dataDir: string, sessionSecret?: string) {
+  constructor(dataDir: string, optionsOrSecret?: string | AuthStoreOptions) {
+    const opts: AuthStoreOptions =
+      typeof optionsOrSecret === 'string'
+        ? { sessionSecret: optionsOrSecret }
+        : (optionsOrSecret ?? {});
+
+    this.isProduction = opts.isProduction ?? process.env.NODE_ENV === 'production';
     this.authFile = path.join(dataDir, 'sentinelx-auth.json');
-    this.sessionSecret =
-      sessionSecret && sessionSecret.length >= 16
-        ? sessionSecret
-        : process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
-          ? process.env.SESSION_SECRET
-          : crypto.randomBytes(32).toString('hex');
+
+    const candidateSecret = opts.sessionSecret ?? process.env.SESSION_SECRET ?? '';
+    if (candidateSecret.length >= 32) {
+      this.sessionSecret = candidateSecret;
+      this.sessionMode = 'env-secret';
+    } else if (!this.isProduction && candidateSecret.length >= 16) {
+      this.sessionSecret = candidateSecret;
+      this.sessionMode = 'env-secret';
+    } else if (this.isProduction) {
+      // Keep ephemeral fallback so constructor never leaks, then assertProductionConfig fails closed on boot
+      this.sessionSecret = crypto.randomBytes(32).toString('hex');
+      this.sessionMode = 'ephemeral-dev';
+    } else {
+      this.sessionSecret = crypto.randomBytes(32).toString('hex');
+      this.sessionMode = 'ephemeral-dev';
+    }
+
     this.data = this.load(dataDir);
+  }
+
+  getSessionMode(): 'env-secret' | 'ephemeral-dev' {
+    return this.sessionMode;
+  }
+
+  isProductionMode(): boolean {
+    return this.isProduction;
+  }
+
+  assertProductionConfig(): void {
+    if (!this.isProduction) return;
+    if (this.sessionMode !== 'env-secret') {
+      throw new Error(
+        'Production security check failed: SESSION_SECRET must be set to a stable secret of at least 32 characters.',
+      );
+    }
+    if (!this.isEnvPasscodeConfigured() && !this.hasAdminUser()) {
+      throw new Error(
+        'Production security check failed: ADMIN_BOOTSTRAP_PASSCODE must be configured before starting in production without an existing admin account.',
+      );
+    }
   }
 
   private load(dataDir: string): AuthStoreData {
@@ -105,8 +151,12 @@ export class AuthStore {
     return this.isEnvPasscodeConfigured() || this.hasAdminUser();
   }
 
+  isSetupLockedByProduction(): boolean {
+    return this.isProduction && !this.isEnvPasscodeConfigured() && !this.hasAdminUser();
+  }
+
   isSetupRequired(): boolean {
-    return !this.isEnvPasscodeConfigured() && !this.hasAdminUser();
+    return !this.isProduction && !this.isEnvPasscodeConfigured() && !this.hasAdminUser();
   }
 
   setupInitialAdmin(params: {
@@ -114,6 +164,13 @@ export class AuthStore {
     displayName: string;
     password: string;
   }): { user: AuthUser; token: string } | { error: string; status: number } {
+    if (this.isSetupLockedByProduction()) {
+      return {
+        status: 403,
+        error:
+          'ปิดการตั้งค่า Admin ครั้งแรกอัตโนมัติในโหมด Production กรุณากำหนด ADMIN_BOOTSTRAP_PASSCODE ใน Server Secrets',
+      };
+    }
     if (!this.isSetupRequired()) {
       return {
         status: 409,

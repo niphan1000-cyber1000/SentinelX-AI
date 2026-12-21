@@ -27,7 +27,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SentinelX AI server listening on http://localhost:${PORT} (R0.2 Security Foundation)`);
+    console.log(`SentinelX AI server listening on http://localhost:${PORT} (R0.2.1 Security Hardening)`);
   });
 }
 

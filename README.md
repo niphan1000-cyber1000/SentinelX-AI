@@ -2,26 +2,27 @@
 
 **Unified AI Security Platform** — AI-Powered Firewall, EDR & Threat Response Console
 
-ปัจจุบันโปรเจกต์อยู่ที่เวอร์ชัน **R0.2 — Security Foundation** ซึ่งเป็นคอนโซลบริหารจัดการความปลอดภัยองค์กร (Security Management Console) ที่มีฐานความปลอดภัยฝั่งเซิร์ฟเวอร์ครบถ้วน พร้อมแยกขอบเขตอย่างชัดเจนระหว่าง **ส่วนที่ทำงานจริงแล้ว** และ **ส่วนที่ยังเป็นโหมดจำลอง (Simulation Mode)** สำหรับรอเชื่อมต่อ Windows Agent ในเฟสถัดไป
+ปัจจุบันโปรเจกต์อยู่ที่เวอร์ชัน **R0.2.1 — Security Hardening** ซึ่งเป็นคอนโซลบริหารจัดการความปลอดภัยองค์กร (Security Management Console) ที่ปิดประเด็นความมั่นคงปลอดภัยระดับ P0/P1/P2 จากการทบทวนรอบ R0.2 ก่อนเข้าสู่เฟส **R0.3 (Windows Agent)** พร้อมแยกขอบเขตอย่างชัดเจนระหว่าง **ส่วนที่ทำงานจริงบนเซิร์ฟเวอร์แล้ว** และ **ส่วนที่ยังเป็นโหมดจำลอง (Simulation Mode)**
 
 ---
 
-## สถานะความสามารถปัจจุบัน (R0.2)
+## สถานะความสามารถปัจจุบัน (R0.2.1)
 
 ### ส่วนที่ทำงานจริงบนเซิร์ฟเวอร์แล้ว
-- **Authentication & Session**: เข้ารหัสรหัสผ่านด้วย `scrypt` (random salt ต่อผู้ใช้), Session Token ลงนามด้วย HMAC-SHA256 และเก็บฝั่ง Client ในหน่วยความจำ (`Authorization: Bearer`) เท่านั้น พร้อมรองรับการยกเลิก Session (Logout) ทันที
-- **First-Run Admin Setup Lock**: หากยังไม่กำหนด `ADMIN_BOOTSTRAP_PASSCODE` ระบบจะเปิดหน้าตั้งค่า Admin ครั้งแรกแบบ One-time และล็อกตัวเองทันทีหลังสร้างบัญชีสำเร็จ
+- **Authentication & Production Setup Lock**: เข้ารหัสรหัสผ่านด้วย `scrypt` (random salt ต่อผู้ใช้) และล็อกหน้า First-Run Admin Setup อัตโนมัติในโหมด **Production** (`403 Forbidden` และหยุดการบูตหากยังไม่มี `ADMIN_BOOTSTRAP_PASSCODE` หรือบัญชี Admin) ส่วนโหมด Dev/Preview ยังเปิดให้ตั้งค่าครั้งแรกแบบ One-time และล็อกตัวเองทันทีหลังสร้างบัญชีสำเร็จ
+- **Stable Session Secret Enforcement**: ลงนาม Session Token ด้วย HMAC-SHA256 และเก็บฝั่ง Client ในหน่วยความจำ (`Authorization: Bearer`) เท่านั้น ในโหมด Production บังคับกำหนด `SESSION_SECRET` (≥ 32 ตัวอักษร) แบบ Fail-Closed ส่วน Dev/Preview ใช้ค่าสุ่มในหน่วยความจำเมื่อไม่ได้กำหนด (ไม่ใส่ `SESSION_SECRET` ไว้ใน `.env.example`)
+- **Trusted Proxy / Client IP Hardening**: เลิกเชื่อถือ Header `X-Forwarded-For` ที่ส่งมาจากภายนอกโดยตรง เปลี่ยนมาใช้ `req.ip` ของ Express ร่วมกับค่า `TRUST_PROXY` (ค่าเริ่มต้น `false` ป้องกันการปลอม IP เพื่อหลบเลี่ยง Rate Limit)
 - **Role-Based Access Control (RBAC)**: บังคับตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ทุก Route ด้วย 3 บทบาท (`admin`, `analyst`, `viewer`)
 - **Rate Limiting & Input Validation**: จำกัดอัตราคำขอแบบ Sliding Window แยกตามกลุ่ม (Auth, API, AI), จำกัดขนาด Payload (`256KB`), และตรวจสอบ IP/CIDR/Port/PID/Enums ก่อนประมวลผล
-- **Tamper-Evident Audit Log**: บันทึกผู้กระทำ, บทบาท, IP, เวลา, ผลลัพธ์ (`success` / `denied`) และเชื่อมโยงด้วย **SHA-256 Hash Chain** ที่ตรวจสอบความสมบูรณ์ได้ผ่าน `GET /api/audit`
+- **Append-Only Audit Ledger & Checkpoint Anchor**: เปลี่ยนจากการเก็บ Audit แบบจำกัดจำนวนใน state เป็นไฟล์ **Append-Only NDJSON** (`data/sentinelx-audit.ndjson`) ที่มีลำดับ `seq` แบบเพิ่มต่อเนื่องและเชื่อมโยงด้วย **SHA-256 Hash Chain** แยกไฟล์ **Checkpoint Anchor** (`data/sentinelx-audit-checkpoint.json`) เพื่อตรวจจับการแก้ไขหรือตัดทอนท้ายไฟล์ พร้อมตัวเลือกส่ง Checkpoint ไปยัง Webhook ภายนอก (`AUDIT_CHECKPOINT_WEBHOOK_URL`) แบบ HTTPS เท่านั้น (บล็อก Private/Loopback/Metadata hosts) และการรีเซ็ตข้อมูลตัวอย่าง (`POST /api/state/reset`) จะ **ไม่ลบ** ประวัติ Audit Ledger
 - **AI Security Assistant (Backend Gemini API)**: เรียก Gemini API ฝั่งเซิร์ฟเวอร์ผ่าน `@google/genai` (`ai.interactions.create`) โดยแยกข้อมูล Log เป็น `<untrusted_security_data>` เพื่อป้องกัน Prompt Injection, ตรวจสอบรูปแบบ JSON ผลลัพธ์, ระงับกฎ `ALLOW` ที่กว้างเกินไป หรือกรณีพบสัญญาณ Prompt Injection และต้องให้มนุษย์อนุมัติก่อนเพิ่มกฎเสมอ
-- **Automated Tests**: มี Unit Tests และ HTTP API Security Integration Tests ครอบคลุม 25 กรณี
+- **Automated Tests**: มี Unit Tests และ HTTP API Security Integration Tests ครอบคลุม **34 กรณี** (ผ่าน 100%)
 
 ### ส่วนที่ยังเป็น Simulation Mode (รอเฟส R0.3–R1.0)
 - การบังคับใช้กฎ Firewall บน **Windows Filtering Platform (WFP)**
-- การสั่งงาน **Isolate Host** และ **Kill Process** บนเครื่อง Windows จริง (ปัจจุบันเปลี่ยนสถานะใน Policy/State Store และบันทึก Audit Trail)
+- การสั่งงาน **Isolate Host** และ **Kill Process** บนเครื่อง Windows จริง (ปัจจุบันเปลี่ยนสถานะใน Policy/State Store และบันทึก Audit Ledger)
 - การเก็บ Telemetry จริงผ่าน **ETW / Windows Agent (mTLS)**
-- ฐานข้อมูลหลักยังใช้ไฟล์ JSON (`data/sentinelx-state.json` และ `data/sentinelx-auth.json`) รอย้ายเป็น **PostgreSQL** ใน R1.0
+- ฐานข้อมูลหลักยังใช้ไฟล์ JSON (`data/sentinelx-state.json` และ `data/sentinelx-auth.json`) รอย้ายเป็น **PostgreSQL** ใน R1.0 (ส่วน Audit Ledger แยกเป็น `data/sentinelx-audit.ndjson` + `data/sentinelx-audit-checkpoint.json`)
 
 ---
 
@@ -42,7 +43,7 @@
 
 | ความสามารถ | `admin` | `analyst` | `viewer` |
 | :--- | :---: | :---: | :---: |
-| ดูสถานะระบบ (`/api/state`) & Audit Trail (`/api/audit`) | ได้ | ได้ | ได้ |
+| ดูสถานะระบบ (`/api/state`) & Audit Integrity (`/api/audit`) | ได้ | ได้ | ได้ |
 | ทดสอบ Firewall Simulator (`/api/firewall/simulate`) | ได้ | ได้ | ได้ |
 | สร้าง/แก้ไข/ลบกฎ Firewall & Quick Block | ได้ | ได้ | ปฏิเสธ (403) |
 | สั่ง Isolate / Kill Process (Simulation) | ได้ | ได้ | ปฏิเสธ (403) |
@@ -55,22 +56,29 @@
 
 ## ตัวแปรสภาพแวดล้อม (Environment Variables)
 
-คัดลอกโครงสร้างจาก `.env.example` (ห้าม Commit ไฟล์ `.env` ที่มี Secret จริงขึ้น Repository):
+โครงสร้างตัวแปรทั่วไปอยู่ใน `.env.example` (ห้าม Commit ไฟล์ `.env` ที่มี Secret จริงขึ้น Repository):
 
 | ตัวแปร | จำเป็นหรือไม่ | คำอธิบาย |
 | :--- | :---: | :--- |
 | `GEMINI_API_KEY` | จำเป็นสำหรับฟีเจอร์ AI | API Key ของ Gemini สำหรับใช้งานฝั่งเซิร์ฟเวอร์เท่านั้น |
 | `APP_URL` | แนะนำ | URL หลักของแอปพลิเคชัน |
-| `ADMIN_BOOTSTRAP_PASSCODE` | ตัวเลือก | Passcode สำหรับบัญชี `admin` หากเว้นว่าง แอปจะแสดงหน้า First-Run Admin Setup ครั้งแรกและล็อกทันทีเมื่อตั้งค่าเสร็จ |
+| `ADMIN_BOOTSTRAP_PASSCODE` | **จำเป็นใน Production** | Passcode สำหรับบัญชี `admin` ระบบจะปฏิเสธการบูตและปิด First-Run Setup (`403`) ในโหมด Production หากไม่มีค่านี้และยังไม่มีบัญชี Admin |
+| `SESSION_SECRET` | **จำเป็นใน Production** | กุญแจลงนาม Session Token (อย่างน้อย 32 ตัวอักษร) โหมด Dev/Preview ใช้ค่าสุ่มในหน่วยความจำหากเว้นว่าง (ไม่ระบุใน `.env.example`) |
+| `TRUST_PROXY` | ตัวเลือก (ค่าเริ่มต้น `false`) | ตั้งค่า Express `trust proxy` เฉพาะเมื่อรันหลัง Reverse Proxy ที่เชื่อถือได้ (เช่น `1` หรือ `loopback`) เพื่ออ่าน Client IP อย่างปลอดภัย |
+| `AUDIT_CHECKPOINT_WEBHOOK_URL` | ตัวเลือก | URL ปลายทางแบบ `https://` สำหรับส่ง Audit Checkpoint Anchor ออกนอกเครื่อง (บล็อก Private/Loopback/Metadata hosts อัตโนมัติ) |
 
 > ในสภาพแวดล้อม AI Studio ให้กำหนด Secret ผ่านแผง **Settings > Secrets**
 
 ---
 
-## การติดตั้งและใช้งาน
+## การติดตั้งและใช้งาน (Dependency Reproducibility)
+
+โปรเจกต์ใช้ไฟล์ **`bun.lock`** สำหรับล็อกเวอร์ชัน Dependencies ให้คงที่ (ไม่ได้ใช้ `package-lock.json`):
 
 ```bash
-# 1. ติดตั้ง Dependencies
+# 1. ติดตั้ง Dependencies แบบยึดตาม Lockfile (แนะนำ)
+bun install --frozen-lockfile
+# หรือกรณีใช้ npm
 npm install
 
 # 2. รันโหมดพัฒนา (Express + Vite Middleware บนพอร์ต 3000)
@@ -79,7 +87,7 @@ npm run dev
 # 3. ตรวจสอบ TypeScript
 npm run lint
 
-# 4. รัน Unit Tests และ API Security Integration Tests (25 tests)
+# 4. รัน Unit Tests และ API Security Integration Tests (34 tests)
 npm test
 
 # 5. Build สำหรับ Production
@@ -93,15 +101,15 @@ npm run start
 
 | Method | Path | สิทธิ์ที่ต้องใช้ | รายละเอียด |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Public | ตรวจสถานะเซิร์ฟเวอร์และเวอร์ชัน Release |
-| `GET` | `/api/auth/status` | Public | ตรวจสถานะการตั้งค่าเริ่มต้นและ Session ปัจจุบัน |
-| `POST` | `/api/auth/setup` | Public (One-time) | ตั้งค่าบัญชี Admin ครั้งแรก (Rate Limited, ล็อกหลังสร้างสำเร็จ) |
-| `POST` | `/api/auth/login` | Public | เข้าสู่ระบบเพื่อรับ Bearer Token (Rate Limited) |
+| `GET` | `/api/health` | Public | ตรวจสถานะเซิร์ฟเวอร์, `release`, `sessionMode`, `trustProxyEnabled`, `auditAnchorConfigured` |
+| `GET` | `/api/auth/status` | Public | ตรวจสถานะการตั้งค่าเริ่มต้น, `productionSetupLocked` และ Session ปัจจุบัน |
+| `POST` | `/api/auth/setup` | Public (Dev/Preview One-time) | ตั้งค่าบัญชี Admin ครั้งแรก (ปิดอัตโนมัติ `403` ใน Production หากไม่มี Bootstrap Secret) |
+| `POST` | `/api/auth/login` | Public | เข้าสู่ระบบเพื่อรับ Bearer Token (Rate Limited ด้วย Trusted Proxy `req.ip`) |
 | `POST` | `/api/auth/logout` | Authenticated | ยกเลิก Session Token ทันที |
 | `GET` / `POST` / `PATCH` | `/api/auth/users` | `users:manage` (`admin`) | ดูรายชื่อ สร้าง และปรับสิทธิ์/ปิดใช้งานบัญชี |
-| `GET` | `/api/audit` | `audit:read` | ดึง Audit Log พร้อมผลตรวจสอบความสมบูรณ์ SHA-256 Hash Chain |
+| `GET` | `/api/audit` | `audit:read` | ดึง Audit Ledger พร้อมผลตรวจสอบทั้งไฟล์ `totalEntries`, `chainValid`, `checkpointMatched` |
 | `GET` | `/api/state` | `state:read` | ดึงข้อมูลสถานะทั้งหมดของระบบ |
-| `POST` | `/api/state/reset` | `state:reset` (`admin`) | คืนค่าข้อมูลตัวอย่างเริ่มต้น |
+| `POST` | `/api/state/reset` | `state:reset` (`admin`) | คืนค่าข้อมูลตัวอย่างเริ่มต้น (โดย **ไม่ลบ** ประวัติ Append-Only Audit Ledger) |
 | `POST` / `PATCH` / `DELETE` | `/api/firewall/rules` | `firewall:write` | จัดการกฎ Firewall |
 | `POST` | `/api/firewall/rules/:id/move` | `firewall:write` | สลับลำดับ Priority ของกฎ |
 | `POST` | `/api/firewall/simulate` | `firewall:simulate` | ทดสอบทราฟฟิกกับ Policy Engine |
@@ -118,13 +126,17 @@ npm run start
 
 ```text
 ├── server.ts                      # Entry point ของเซิร์ฟเวอร์ Express + Vite
+├── CHANGELOG.md                   # บันทึกการเปลี่ยนแปลงและ Acceptance Criteria (R0.1–R0.2.1)
+├── bun.lock                       # Lockfile สำหรับล็อกเวอร์ชัน Dependencies
 ├── src/
 │   ├── App.tsx                    # App shell, AuthGate, RBAC state และเมนูนำทาง
 │   ├── types/security.ts          # TypeScript types กลางของระบบ
 │   ├── data/seedData.ts           # ชุดข้อมูลตัวอย่างเริ่มต้น
 │   ├── server/
-│   │   ├── createApp.ts           # Express app factory (Auth, RBAC, Rate Limit, Audit)
-│   │   ├── authStore.ts           # จัดการผู้ใช้ scrypt และ revocable sessions
+│   │   ├── createApp.ts           # Express app factory (Auth, RBAC, Trusted Proxy, Audit)
+│   │   ├── authStore.ts           # จัดการผู้ใช้ scrypt, revocable sessions และ Production lock
+│   │   ├── auditLedger.ts         # Append-only NDJSON audit ledger & checkpoint anchor
+│   │   ├── auditLedger.test.ts    # Unit tests ด้านความสมบูรณ์ของ Audit Ledger และ URL anchor
 │   │   ├── securityGuard.ts       # RBAC matrix, HMAC token, Rate limiter, Hash-chained audit
 │   │   ├── securityGuard.test.ts  # Unit tests ด้านความปลอดภัยฝั่งเซิร์ฟเวอร์
 │   │   └── geminiClient.ts        # เรียก Gemini API ฝั่งเซิร์ฟเวอร์พร้อม Prompt Guard
@@ -145,9 +157,10 @@ npm run start
 ## แผนการพัฒนา (Release Roadmap)
 
 1. **R0.2 – Security Foundation (เสร็จแล้ว)**: Auth, RBAC, Rate Limiting, Input Validation, Prompt Injection Defense, Hash-Chained Audit Log และ Automated Tests
-2. **R0.3 – Windows Agent**: Agent Registration, Device Identity, mTLS และ Heartbeat
-3. **R0.4 – Real Firewall**: เชื่อม Windows Filtering Platform (WFP) เพื่อบังคับใช้กฎกับ Network จริง
-4. **R0.5 – Real EDR**: เก็บ ETW Telemetry และ Process Monitoring จริงบน Endpoint
-5. **R0.6 – Response**: Isolate, Kill Process และ File Quarantine บนเครื่องจริง
-6. **R0.7 – AI SOC**: Automated Threat Correlation และ Playbook Recommendations
-7. **R1.0 – Enterprise Release**: PostgreSQL, Message Broker, HA, Monitoring และ Compliance Validation
+2. **R0.2.1 – Security Hardening (เสร็จแล้ว)**: Production Setup Lock, Stable `SESSION_SECRET` Fail-Closed Check, Trusted Proxy (`TRUST_PROXY`), Append-Only NDJSON Audit Ledger + Checkpoint Anchor และ 34 Automated Tests
+3. **R0.3 – Windows Agent**: Agent Registration, Device Identity, mTLS และ Heartbeat
+4. **R0.4 – Real Firewall**: เชื่อม Windows Filtering Platform (WFP) เพื่อบังคับใช้กฎกับ Network จริง
+5. **R0.5 – Real EDR**: เก็บ ETW Telemetry และ Process Monitoring จริงบน Endpoint
+6. **R0.6 – Response**: Isolate, Kill Process และ File Quarantine บนเครื่องจริง
+7. **R0.7 – AI SOC**: Automated Threat Correlation และ Playbook Recommendations
+8. **R1.0 – Enterprise Release**: PostgreSQL, Message Broker, HA, Monitoring และ Compliance Validation

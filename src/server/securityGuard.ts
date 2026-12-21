@@ -179,6 +179,7 @@ const GENESIS_HASH = '0'.repeat(64);
 export function computeAuditHash(entry: Omit<AuditAction, 'hash'>, prevHash: string): string {
   const canonical = JSON.stringify({
     id: entry.id,
+    seq: entry.seq ?? 0,
     timestamp: entry.timestamp,
     recordedAt: entry.recordedAt ?? '',
     actor: entry.actor,

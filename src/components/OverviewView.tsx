@@ -325,7 +325,7 @@ export function OverviewView({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500">Audit Chain</span>
-              <span className="font-medium text-emerald-400">SHA-256</span>
+              <span className="font-medium text-emerald-400">NDJSON SHA</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500">AI Guard</span>
@@ -333,7 +333,7 @@ export function OverviewView({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500">Storage</span>
-              <span className="font-medium text-slate-400">JSON (R0.2)</span>
+              <span className="font-medium text-slate-400">JSON (R0.2.1)</span>
             </div>
           </div>
         </div>
