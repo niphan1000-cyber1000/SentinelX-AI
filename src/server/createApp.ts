@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { createInitialSecurityState } from '../data/seedData.ts';
+import { createInitialSecurityState } from '../fixtures/seedData.ts';
 import { evaluateTraffic, validateFirewallRuleInput } from '../utils/firewallEngine.ts';
 import { recalculateEndpointRisk } from '../utils/securityMetrics.ts';
 import { runAiIncidentTriage, runAiSocChat } from './geminiClient.ts';

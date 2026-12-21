@@ -73,12 +73,12 @@
 
 ## การติดตั้งและใช้งาน (Dependency Reproducibility)
 
-โปรเจกต์ใช้ไฟล์ **`bun.lock`** สำหรับล็อกเวอร์ชัน Dependencies ให้คงที่ (ไม่ได้ใช้ `package-lock.json`):
+ในสภาพแวดล้อม Workspace หลักมีไฟล์ **`bun.lock`** สำหรับล็อกเวอร์ชัน Dependencies ให้คงที่ (หากดาวน์โหลดเป็น ZIP หรือ Sync ออกแล้วระบบ Export ไม่รวมไฟล์ lockfile ให้รัน `bun install` หรือ `npm install` เพื่อสร้าง lockfile ใหม่และ Commit เก็บไว้ใน Repository ของคุณ):
 
 ```bash
-# 1. ติดตั้ง Dependencies แบบยึดตาม Lockfile (แนะนำ)
+# 1. ติดตั้ง Dependencies แบบยึดตาม Lockfile (แนะนำเมื่อมี bun.lock)
 bun install --frozen-lockfile
-# หรือกรณีใช้ npm
+# หรือกรณีใช้ npm (และ commit package-lock.json ที่สร้างขึ้น)
 npm install
 
 # 2. รันโหมดพัฒนา (Express + Vite Middleware บนพอร์ต 3000)
@@ -131,7 +131,7 @@ npm run start
 ├── src/
 │   ├── App.tsx                    # App shell, AuthGate, RBAC state และเมนูนำทาง
 │   ├── types/security.ts          # TypeScript types กลางของระบบ
-│   ├── data/seedData.ts           # ชุดข้อมูลตัวอย่างเริ่มต้น
+│   ├── fixtures/seedData.ts       # ชุดข้อมูลตัวอย่างเริ่มต้น (แยกจาก data/ เพื่อไม่ชน .gitignore/export)
 │   ├── server/
 │   │   ├── createApp.ts           # Express app factory (Auth, RBAC, Trusted Proxy, Audit)
 │   │   ├── authStore.ts           # จัดการผู้ใช้ scrypt, revocable sessions และ Production lock

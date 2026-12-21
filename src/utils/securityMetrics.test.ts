@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialSecurityState } from '../data/seedData';
+import { createInitialSecurityState } from '../fixtures/seedData';
 import {
   computeDashboardMetrics,
   computeGlobalThreatLevel,

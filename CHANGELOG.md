@@ -25,8 +25,10 @@
   - รองรับตัวเลือก `AUDIT_CHECKPOINT_WEBHOOK_URL` แบบ HTTPS เท่านั้น (บล็อก Private/Loopback/Metadata/Internal hosts)
   - `POST /api/state/reset` จะไม่ลบประวัติ Audit Ledger
   - ปรับปรุงหน้า `SecurityAccessModal` แท็บ Audit Integrity ให้แสดง `Ledger Entries`, `Checkpoint Anchor` และสถานะ `External Anchor`
-- **P2 — Reproducibility & Docs**:
-  - ยืนยันว่ามี `bun.lock` ในโปรเจกต์สำหรับล็อกเวอร์ชัน (`bun install --frozen-lockfile`)
+- **P2 — Reproducibility, Packaging & Docs**:
+  - ย้ายไฟล์ `src/data/seedData.ts` → `src/fixtures/seedData.ts` และปรับ `.gitignore` จาก `data/` เป็น `/data/` เพื่อให้ `seedData.ts` ติดไปกับการ Export ZIP / GitHub ทุกครั้ง (ไม่ถูกคัดออกเพราะชื่อโฟลเดอร์ `data`)
+  - เปลี่ยน `package.json` `"name"` จาก `"react-example"` เป็น `"sentinelx-ai"` และ `"version"` เป็น `"0.2.1"`
+  - อัปเดตหมายเหตุเรื่อง Lockfile อย่างตรงไปตรงมา (มี `bun.lock` อยู่ใน Workspace แต่หาก ZIP Export ไม่รวม lockfile ให้สร้างและ commit `bun.lock` หรือ `package-lock.json` ใน Repository ของคุณ)
   - ปรับตัวเลขการทดสอบอัตโนมัติใน `README.md` ให้ตรงกับผลรันจริง (**34 tests**) และเพิ่มไฟล์ `CHANGELOG.md` นี้
 
 ### Acceptance Criteria (R0.2.1)
@@ -36,6 +38,7 @@
 - [x] `AuditLedger.verify()` ตรวจพบทั้งการแก้ไข payload, การตัดทอนท้ายไฟล์ (tail truncation) และการลบบรรทัดแรก
 - [x] `validateExternalAnchorUrl()` อนุญาตเฉพาะ `https://` ที่ไม่ใช่ Private/Loopback/Metadata
 - [x] `POST /api/state/reset` รักษาประวัติ Audit Ledger และ Checkpoint Integrity ให้สมบูรณ์ (`totalEntries` เพิ่มขึ้น, `checkpointMatched: true`, `chainValid: true`)
+- [x] `src/fixtures/seedData.ts` ไม่อยู่ใต้โฟลเดอร์ชื่อ `data/` และแสดงผลในไฟล์ทรีครบถ้วน พร้อม `package.json` ชื่อ `sentinelx-ai`
 - [x] ชุดทดสอบทั้งหมดผ่าน **34 / 34** รายการ
 
 ---
