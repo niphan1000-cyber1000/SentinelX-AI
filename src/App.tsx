@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { SecurityIncident, SecurityState } from './types/security';
+import type {
+  AuthStatusResponse,
+  AuthUser,
+  SecurityIncident,
+  SecurityState,
+} from './types/security';
 import { TopNav, type NavSection } from './components/TopNav';
 import { OverviewView } from './components/OverviewView';
 import { FirewallView } from './components/FirewallView';
@@ -8,11 +13,18 @@ import { IncidentsView } from './components/IncidentsView';
 import { AiAssistantView } from './components/AiAssistantView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { AuthGate } from './components/AuthGate';
+import { SecurityAccessModal } from './components/SecurityAccessModal';
+import { authFetch, setAuthToken, setUnauthorizedHandler } from './utils/apiClient';
 
 export default function App() {
+  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
   const [section, setSection] = useState<NavSection>('overview');
   const [state, setState] = useState<SecurityState | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [globalSearch, setGlobalSearch] = useState('');
@@ -26,6 +38,7 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => {
     setToast({ message, tone });
@@ -37,11 +50,39 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const checkAuthStatus = useCallback(async () => {
+    try {
+      const res = await authFetch('/api/auth/status');
+      if (res.ok) {
+        const status = (await res.json()) as AuthStatusResponse;
+        setAuthStatus(status);
+        setAuthUser(status.sessionUser);
+      }
+    } catch {
+      setLoadError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ยืนยันตัวตนได้');
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setAuthToken(null);
+      setAuthUser(null);
+      setState(null);
+      notify('Session หมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่อีกครั้ง', 'error');
+      void checkAuthStatus();
+    });
+    void checkAuthStatus();
+    return () => setUnauthorizedHandler(null);
+  }, [checkAuthStatus, notify]);
+
   const fetchState = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch('/api/state');
+      const res = await authFetch('/api/state');
+      if (res.status === 401) return;
       if (!res.ok) throw new Error('ไม่สามารถโหลดข้อมูลสถานะระบบได้');
       const data = (await res.json()) as SecurityState;
       setState(data);
@@ -55,8 +96,34 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void fetchState();
-  }, [fetchState]);
+    if (authUser) {
+      void fetchState();
+    }
+  }, [authUser, fetchState]);
+
+  const handleAuthenticated = (token: string, user: AuthUser) => {
+    setAuthToken(token);
+    setAuthUser(user);
+    setAuthStatus((prev) =>
+      prev
+        ? { ...prev, initialized: true, setupRequired: false, sessionUser: user }
+        : { initialized: true, setupRequired: false, envPasscodeEnabled: false, sessionUser: user },
+    );
+    notify(`เข้าสู่ระบบสำเร็จในสิทธิ์ ${user.role.toUpperCase()} (${user.username})`);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await authFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session regardless of network response
+    }
+    setAuthToken(null);
+    setAuthUser(null);
+    setState(null);
+    setSecurityModalOpen(false);
+    void checkAuthStatus();
+  };
 
   const handleGlobalSearchSubmit = (q: string) => {
     const query = q.trim().toLowerCase();
@@ -98,7 +165,7 @@ export default function App() {
           (i) => i.severity === 'critical' && i.status === 'open',
         ).length;
         notify(
-          `Deep Scan เสร็จสิ้น: พบ ${highRisk} เครื่องความเสี่ยงสูง และ ${openCrit} Incident ระดับ Critical ที่ยังไม่ Isolate`,
+          `[Simulation] Deep Scan เสร็จสิ้น: พบ ${highRisk} เครื่องความเสี่ยงสูง และ ${openCrit} Incident ระดับ Critical`,
         );
       }
     }, 650);
@@ -106,16 +173,19 @@ export default function App() {
 
   const handleSync = async () => {
     await fetchState(true);
-    notify('ซิงค์ข้อมูล Telemetry และ Predictive Baseline ล่าสุดแล้ว');
+    notify('ซิงค์ข้อมูล Telemetry จำลองล่าสุดแล้ว');
   };
 
   const handleResetDemo = async () => {
     setResetting(true);
     try {
-      const res = await fetch('/api/state/reset', { method: 'POST' });
-      if (!res.ok) throw new Error('ไม่สามารถรีเซ็ตข้อมูลได้');
-      const data = (await res.json()) as SecurityState;
-      setState(data);
+      const res = await authFetch('/api/state/reset', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || 'ไม่สามารถรีเซ็ตข้อมูลได้', 'error');
+        return;
+      }
+      setState(data as SecurityState);
       setResetOpen(false);
       notify('คืนค่าข้อมูลตัวอย่างเริ่มต้นเรียบร้อยแล้ว');
     } catch {
@@ -140,6 +210,32 @@ export default function App() {
     setSection('edr');
   };
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#0B0E14] text-slate-400 flex items-center justify-center text-sm">
+        กำลังตรวจสอบสถานะความปลอดภัยของ SentinelX AI...
+      </div>
+    );
+  }
+
+  if (!authUser || !authStatus) {
+    return (
+      <AuthGate
+        status={
+          authStatus ?? {
+            initialized: false,
+            setupRequired: true,
+            envPasscodeEnabled: false,
+            sessionUser: null,
+          }
+        }
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  const canMutate = authUser.role === 'admin' || authUser.role === 'analyst';
+
   return (
     <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col">
       <TopNav
@@ -150,8 +246,28 @@ export default function App() {
         onSearchSubmit={handleGlobalSearchSubmit}
         onDeepScan={() => void handleDeepScan()}
         onOpenReset={() => setResetOpen(true)}
+        onOpenSecurity={() => setSecurityModalOpen(true)}
+        authUser={authUser}
         scanning={scanning}
       />
+
+      {/* Transparent R0.2 Mode Strip */}
+      <div className="border-b border-[#1A2231] bg-[#0D1119]">
+        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px] sm:px-6">
+          <p className="text-slate-400">
+            <span className="font-mono font-semibold text-amber-300">R0.2 Simulation Mode</span>
+            {' · '}
+            Auth/RBAC/Rate Limit/Prompt Guard/Audit Hash Chain ทำงานจริงบนเซิร์ฟเวอร์ — Firewall WFP และ Windows EDR ยังเป็นข้อมูลจำลอง
+          </p>
+          <button
+            type="button"
+            onClick={() => setSecurityModalOpen(true)}
+            className="font-mono text-blue-400 hover:text-blue-300 whitespace-nowrap"
+          >
+            @{authUser.username} ({authUser.role}) · Audit &amp; Access →
+          </button>
+        </div>
+      </div>
 
       <main className="flex-1 mx-auto w-full max-w-[1480px] px-4 py-5 sm:px-6 sm:py-6">
         {loading ? (
@@ -175,7 +291,7 @@ export default function App() {
           </div>
         ) : loadError || !state ? (
           <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-6 text-sm text-rose-200">
-            <p className="font-semibold">ไม่สามารถโหลดข้อมูล SentinelX ได้</p>
+            <p className="font-semibold">ไม่สามารถโหลดข้อมูล SentinelX AI ได้</p>
             <p className="mt-1">{loadError}</p>
             <button
               type="button"
@@ -195,12 +311,14 @@ export default function App() {
                 onAnalyzeIncidentWithAi={handleAnalyzeWithAi}
                 onInspectEndpoint={handleInspectEndpoint}
                 onSync={() => void handleSync()}
+                onOpenAudit={() => setSecurityModalOpen(true)}
               />
             )}
             {section === 'firewall' && (
               <FirewallView
                 state={state}
                 initialSearch={globalSearch}
+                canEdit={canMutate}
                 onStateChange={setState}
                 onNotify={notify}
               />
@@ -210,6 +328,7 @@ export default function App() {
                 state={state}
                 initialSelectedEndpointId={targetEndpointId}
                 onClearInitialSelection={() => setTargetEndpointId(null)}
+                canRespond={canMutate}
                 onStateChange={setState}
                 onNotify={notify}
               />
@@ -219,6 +338,7 @@ export default function App() {
                 state={state}
                 initialSelectedIncidentId={targetIncidentId}
                 onClearInitialSelection={() => setTargetIncidentId(null)}
+                canEdit={canMutate}
                 onStateChange={setState}
                 onAnalyzeWithAi={handleAnalyzeWithAi}
                 onJumpToEndpoint={handleInspectEndpoint}
@@ -230,6 +350,7 @@ export default function App() {
                 state={state}
                 initialIncidentId={aiIncidentId}
                 onClearInitialIncident={() => setAiIncidentId(null)}
+                canAnalyze={canMutate}
                 onStateChange={setState}
                 onNotify={notify}
               />
@@ -252,6 +373,14 @@ export default function App() {
           {toast.message}
         </div>
       )}
+
+      <SecurityAccessModal
+        open={securityModalOpen}
+        user={authUser}
+        onClose={() => setSecurityModalOpen(false)}
+        onLogout={() => void handleLogout()}
+        onNotify={notify}
+      />
 
       <ConfirmDialog
         open={resetOpen}

@@ -6,11 +6,13 @@ import type {
   SecurityIncident,
   SecurityState,
 } from '../types/security';
+import { authFetch } from '../utils/apiClient';
 
 interface IncidentsViewProps {
   state: SecurityState;
   initialSelectedIncidentId?: string | null;
   onClearInitialSelection?: () => void;
+  canEdit?: boolean;
   onStateChange: (nextState: SecurityState) => void;
   onAnalyzeWithAi: (incident: SecurityIncident) => void;
   onJumpToEndpoint: (endpointId: string) => void;
@@ -35,6 +37,7 @@ export function IncidentsView({
   state,
   initialSelectedIncidentId,
   onClearInitialSelection,
+  canEdit = true,
   onStateChange,
   onAnalyzeWithAi,
   onJumpToEndpoint,
@@ -69,7 +72,7 @@ export function IncidentsView({
     if (!selected) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/incidents/${selected.id}`, {
+      const res = await authFetch(`/api/incidents/${selected.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
@@ -93,7 +96,7 @@ export function IncidentsView({
     if (!selected || !noteInput.trim()) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/incidents/${selected.id}`, {
+      const res = await authFetch(`/api/incidents/${selected.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ note: noteInput.trim() }),
@@ -117,7 +120,7 @@ export function IncidentsView({
     if (!selected) return;
     setBusy(true);
     try {
-      const res = await fetch('/api/firewall/quick-block', {
+      const res = await authFetch('/api/firewall/quick-block', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -144,7 +147,7 @@ export function IncidentsView({
     if (!targetEndpoint) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/endpoints/${targetEndpoint.id}/isolate`, {
+      const res = await authFetch(`/api/endpoints/${targetEndpoint.id}/isolate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isolate: true }),
@@ -253,10 +256,10 @@ export function IncidentsView({
                   </label>
                   <select
                     id="inc-status"
-                    disabled={busy}
+                    disabled={!canEdit || busy}
                     value={selected.status}
                     onChange={(e) => handleStatusChange(e.target.value as IncidentStatus)}
-                    className="rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-blue-500 focus:outline-none"
+                    className="rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-blue-500 focus:outline-none disabled:opacity-45"
                   >
                     <option value="open">Open</option>
                     <option value="investigating">Investigating</option>
@@ -268,9 +271,9 @@ export function IncidentsView({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={!canEdit || busy}
                     onClick={handleBlockSourceIp}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#2A3447] bg-[#1A202E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-rose-500/40 hover:text-rose-300"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#2A3447] bg-[#1A202E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-40"
                   >
                     <Ban className="h-3.5 w-3.5" />
                     บล็อก IP {selected.sourceIp}
@@ -278,9 +281,9 @@ export function IncidentsView({
                   {targetEndpoint && targetEndpoint.status !== 'isolated' && (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={!canEdit || busy}
                       onClick={handleIsolateTarget}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25 disabled:opacity-40"
                     >
                       <ShieldAlert className="h-3.5 w-3.5" />
                       Isolate {targetEndpoint.hostname}
@@ -326,15 +329,16 @@ export function IncidentsView({
               <form onSubmit={handleAddNote} className="flex gap-2 pt-2">
                 <input
                   type="text"
+                  disabled={!canEdit}
                   value={noteInput}
                   onChange={(e) => setNoteInput(e.target.value)}
-                  placeholder="เพิ่มบันทึกการสืบสวนของ SOC Analyst..."
+                  placeholder={canEdit ? 'เพิ่มบันทึกการสืบสวนของ SOC Analyst...' : 'โหมด Read-Only ไม่สามารถบันทึกหมายเหตุได้'}
                   aria-label="เพิ่มบันทึกการสืบสวน"
-                  className="flex-1 rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                  className="flex-1 rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none disabled:opacity-45"
                 />
                 <button
                   type="submit"
-                  disabled={busy || !noteInput.trim()}
+                  disabled={!canEdit || busy || !noteInput.trim()}
                   className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50 whitespace-nowrap"
                 >
                   <Send className="h-3.5 w-3.5" />

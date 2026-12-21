@@ -18,11 +18,13 @@ import type {
   TrafficSimulationResult,
 } from '../types/security';
 import { validateFirewallRuleInput } from '../utils/firewallEngine';
+import { authFetch } from '../utils/apiClient';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface FirewallViewProps {
   state: SecurityState;
   initialSearch?: string;
+  canEdit?: boolean;
   onStateChange: (nextState: SecurityState) => void;
   onNotify: (message: string, tone?: 'info' | 'error') => void;
 }
@@ -65,6 +67,7 @@ const POLICY_GROUPS = [
 export function FirewallView({
   state,
   initialSearch = '',
+  canEdit = true,
   onStateChange,
   onNotify,
 }: FirewallViewProps) {
@@ -147,7 +150,7 @@ export function FirewallView({
         ? `/api/firewall/rules/${editingRuleId}`
         : '/api/firewall/rules';
       const method = editingRuleId ? 'PATCH' : 'POST';
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
@@ -174,7 +177,7 @@ export function FirewallView({
 
   const handleToggleRule = async (rule: FirewallRule) => {
     try {
-      const res = await fetch(`/api/firewall/rules/${rule.id}`, {
+      const res = await authFetch(`/api/firewall/rules/${rule.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: !rule.enabled }),
@@ -193,7 +196,7 @@ export function FirewallView({
 
   const handleMoveRule = async (ruleId: string, direction: 'up' | 'down') => {
     try {
-      const res = await fetch(`/api/firewall/rules/${ruleId}/move`, {
+      const res = await authFetch(`/api/firewall/rules/${ruleId}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ direction }),
@@ -209,7 +212,7 @@ export function FirewallView({
     if (!pendingDelete) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/firewall/rules/${pendingDelete.id}`, {
+      const res = await authFetch(`/api/firewall/rules/${pendingDelete.id}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -231,7 +234,7 @@ export function FirewallView({
     e.preventDefault();
     setSimBusy(true);
     try {
-      const res = await fetch('/api/firewall/simulate', {
+      const res = await authFetch('/api/firewall/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -289,12 +292,19 @@ export function FirewallView({
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 whitespace-nowrap shrink-0"
+          disabled={!canEdit}
+          title={!canEdit ? 'สิทธิ์ viewer ไม่สามารถแก้ไขกฎ Firewall ได้' : undefined}
+          className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4" />
           สร้างกฎ Firewall
         </button>
       </div>
+
+      <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-2 text-xs text-amber-200/90">
+        <strong>Simulation Notice:</strong> Policy Engine และ Simulator ทำงานจริงบนเซิร์ฟเวอร์ แต่ยังไม่ได้บังคับใช้กฎลง Windows Filtering Platform (WFP) บนเครื่อง Client จริง (แผน R0.4)
+        {!canEdit && ' · บัญชีของคุณอยู่ในโหมด Read-Only (viewer)'}
+      </p>
 
       {activeTab === 'rules' && (
         <div className="rounded-xl border border-[#1E2636] bg-[#121722] overflow-hidden">
@@ -397,7 +407,7 @@ export function FirewallView({
                       <td className="px-4 py-3 font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
                         <div className="flex items-center gap-1">
                           <span className="w-4">{rule.priority}</span>
-                          {search === '' && actionFilter === 'all' && directionFilter === 'all' && (
+                          {canEdit && search === '' && actionFilter === 'all' && directionFilter === 'all' && (
                             <div className="flex flex-col">
                               <button
                                 type="button"
@@ -452,9 +462,10 @@ export function FirewallView({
                       <td className="px-4 py-3 text-center whitespace-nowrap">
                         <button
                           type="button"
+                          disabled={!canEdit}
                           onClick={() => handleToggleRule(rule)}
                           aria-label={`${rule.enabled ? 'ปิด' : 'เปิด'}ใช้งานกฎ ${rule.name}`}
-                          className={`text-xs font-medium transition-colors ${
+                          className={`text-xs font-medium transition-colors disabled:opacity-50 ${
                             rule.enabled
                               ? 'text-emerald-400 hover:text-emerald-300'
                               : 'text-slate-500 hover:text-slate-300'
@@ -467,17 +478,19 @@ export function FirewallView({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
+                            disabled={!canEdit}
                             onClick={() => openEditModal(rule)}
                             aria-label={`แก้ไขกฎ ${rule.name}`}
-                            className="rounded p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                            className="rounded p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-35"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
+                            disabled={!canEdit}
                             onClick={() => setPendingDelete(rule)}
                             aria-label={`ลบกฎ ${rule.name}`}
-                            className="rounded p-1.5 text-slate-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                            className="rounded p-1.5 text-slate-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-35"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

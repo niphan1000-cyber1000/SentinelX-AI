@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Menu, RotateCcw, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
+import type { AuthUser } from '../types/security';
 
 export type NavSection =
   | 'overview'
@@ -17,6 +18,8 @@ interface TopNavProps {
   onSearchSubmit: (q: string) => void;
   onDeepScan: () => void;
   onOpenReset: () => void;
+  onOpenSecurity: () => void;
+  authUser: AuthUser;
   scanning: boolean;
 }
 
@@ -45,6 +48,8 @@ export function TopNav({
   onSearchSubmit,
   onDeepScan,
   onOpenReset,
+  onOpenSecurity,
+  authUser,
   scanning,
 }: TopNavProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -95,14 +100,14 @@ export function TopNav({
           </nav>
         </div>
 
-        {/* Right: Search + Deep Scan CTA + Reset + Avatar */}
+        {/* Right: Search + Deep Scan CTA + Reset + Security Profile */}
         <div className="flex items-center gap-2.5 shrink-0">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               onSearchSubmit(searchQuery);
             }}
-            className="relative hidden md:block w-[220px] lg:w-[250px]"
+            className="relative hidden md:block w-[200px] lg:w-[230px]"
           >
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
@@ -119,31 +124,43 @@ export function TopNav({
             type="button"
             onClick={onDeepScan}
             disabled={scanning}
-            className="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-[#5B4BDB] to-[#7C3AED] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-950/50 transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-[#5B4BDB] to-[#7C3AED] px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-950/50 transition-opacity hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0"
           >
             <Sparkles className="h-3.5 w-3.5" />
             {scanning ? 'Scanning...' : 'Deep Scan'}
           </button>
 
+          {authUser.role === 'admin' && (
+            <button
+              type="button"
+              onClick={onOpenReset}
+              title="รีเซ็ตข้อมูลตัวอย่าง (Admin เท่านั้น)"
+              aria-label="รีเซ็ตข้อมูลตัวอย่าง"
+              className="hidden sm:inline-flex items-center justify-center rounded-md border border-[#232B3A] bg-[#141923] p-1.5 text-slate-400 transition-colors hover:border-slate-600 hover:text-white shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={onOpenReset}
-            title="รีเซ็ตข้อมูลตัวอย่าง"
-            aria-label="รีเซ็ตข้อมูลตัวอย่าง"
-            className="hidden sm:inline-flex items-center justify-center rounded-md border border-[#232B3A] bg-[#141923] p-1.5 text-slate-400 transition-colors hover:border-slate-600 hover:text-white shrink-0"
+            onClick={onOpenSecurity}
+            aria-label={`จัดการบัญชีและสิทธิ์ (${authUser.username} - ${authUser.role})`}
+            className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#263042] bg-[#141923] py-0.5 pl-2.5 pr-1 text-left transition-colors hover:border-blue-500/50 shrink-0"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="font-mono text-[10px] font-semibold uppercase text-blue-300">
+              {authUser.role}
+            </span>
+            <img
+              src="/src/assets/images/soc_analyst_avatar_1797834993994.jpg"
+              alt={authUser.displayName}
+              referrerPolicy="no-referrer"
+              className="h-7 w-7 rounded-full border border-[#2A3346] object-cover shrink-0"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
           </button>
-
-          <img
-            src="/src/assets/images/soc_analyst_avatar_1797834993994.jpg"
-            alt="Niran Wattana — Lead SOC Analyst"
-            referrerPolicy="no-referrer"
-            className="hidden sm:block h-8 w-8 rounded-full border border-[#2A3346] object-cover shrink-0"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.display = 'none';
-            }}
-          />
 
           <button
             type="button"
@@ -158,7 +175,7 @@ export function TopNav({
 
       {/* Collapsible mobile / tablet menu */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#1E2532] bg-[#0E121A] px-4 py-3 xl:hidden">
+        <div className="border-t border-[#1E2532] bg-[#0E121A] px-4 py-3 xl:hidden space-y-3">
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
             {NAV_ITEMS.map((item) => {
               const active = activeSection === item.id;
@@ -178,7 +195,7 @@ export function TopNav({
               );
             })}
           </div>
-          <div className="mt-3 flex items-center gap-2 sm:hidden">
+          <div className="flex items-center gap-2 sm:hidden">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -199,12 +216,12 @@ export function TopNav({
             <button
               type="button"
               onClick={() => {
-                onOpenReset();
+                onOpenSecurity();
                 setMobileMenuOpen(false);
               }}
-              className="rounded-md border border-[#232B3A] bg-[#141923] px-3 py-1.5 text-xs text-slate-300"
+              className="rounded-md border border-[#232B3A] bg-[#141923] px-3 py-1.5 font-mono text-[11px] uppercase text-blue-300"
             >
-              รีเซ็ต
+              {authUser.role}
             </button>
           </div>
         </div>

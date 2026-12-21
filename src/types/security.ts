@@ -2,6 +2,24 @@ export type FirewallAction = 'allow' | 'block';
 export type FirewallDirection = 'inbound' | 'outbound';
 export type FirewallProtocol = 'TCP' | 'UDP' | 'ICMP' | 'ANY';
 
+export type UserRole = 'admin' | 'analyst' | 'viewer';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  createdAt: string;
+  disabled: boolean;
+}
+
+export interface AuthStatusResponse {
+  initialized: boolean;
+  setupRequired: boolean;
+  envPasscodeEnabled: boolean;
+  sessionUser: AuthUser | null;
+}
+
 export interface FirewallRule {
   id: string;
   name: string;
@@ -133,13 +151,31 @@ export interface TrafficTimeBucket {
   suspicious: number;
 }
 
+export type AuditCategory = 'Firewall' | 'EDR' | 'Incident' | 'AI' | 'Auth' | 'Security';
+
 export interface AuditAction {
   id: string;
   timestamp: string;
+  recordedAt?: string;
   actor: string;
+  actorId?: string;
+  actorRole?: UserRole | 'system';
+  ipAddress?: string;
+  result?: 'success' | 'denied' | 'error';
+  mode?: 'simulation' | 'console' | 'ai' | 'security';
   action: string;
   target: string;
-  category: 'Firewall' | 'EDR' | 'Incident' | 'AI';
+  details?: string;
+  category: AuditCategory;
+  prevHash?: string;
+  hash?: string;
+}
+
+export interface AuditVerificationResponse {
+  entries: AuditAction[];
+  chainValid: boolean;
+  verifiedCount: number;
+  brokenAtId: string | null;
 }
 
 export interface SecurityState {
@@ -149,6 +185,14 @@ export interface SecurityState {
   endpoints: Endpoint[];
   incidents: SecurityIncident[];
   auditLog: AuditAction[];
+  platformMode?: {
+    release: string;
+    firewallEnforcement: 'simulation';
+    edrResponse: 'simulation';
+    persistence: 'json-file';
+    auth: 'session-rbac';
+    aiSafety: 'prompt-injection-guarded';
+  };
 }
 
 export interface TrafficSimulationInput {
@@ -183,6 +227,8 @@ export interface AiTriageResponse {
     protocol: FirewallProtocol;
     reason: string;
   } | null;
+  securityWarnings?: string[];
+  requiresHumanApproval?: boolean;
 }
 
 export interface AiChatMessage {

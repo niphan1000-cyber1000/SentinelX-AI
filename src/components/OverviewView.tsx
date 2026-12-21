@@ -27,6 +27,7 @@ interface OverviewViewProps {
   onAnalyzeIncidentWithAi: (incident: SecurityIncident) => void;
   onInspectEndpoint: (endpointId: string) => void;
   onSync: () => void;
+  onOpenAudit?: () => void;
 }
 
 const SEVERITY_TEXT: Record<SecurityIncident['severity'], { label: string; color: string }> = {
@@ -52,6 +53,7 @@ export function OverviewView({
   onAnalyzeIncidentWithAi,
   onInspectEndpoint,
   onSync,
+  onOpenAudit,
 }: OverviewViewProps) {
   const [topoRange, setTopoRange] = useState<'ALL' | '1H' | '24H' | '7D'>('24H');
   const [hoveredIdx, setHoveredIdx] = useState<number>(Math.max(state.trafficSeries.length - 3, 0));
@@ -307,31 +309,31 @@ export function OverviewView({
             </div>
           </div>
 
-          {/* 2x3 Security Controls Status Grid */}
+          {/* 2x3 Security Controls Status Grid (clearly labelled simulation for non-live controls) */}
           <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2.5 border-t border-[#1E2636] pt-4 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">WAF</span>
-              <span className="font-medium text-emerald-400">{integrity.wafStatus}</span>
+              <span className="text-slate-500">WFP Policy</span>
+              <span className="font-medium text-amber-400">Sim · {integrity.wafStatus}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">EDR</span>
-              <span className="font-medium text-emerald-400">{integrity.edrStatus}</span>
+              <span className="text-slate-500">EDR Agent</span>
+              <span className="font-medium text-amber-400">Sim · {integrity.edrStatus}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">IPS</span>
-              <span className="font-medium text-cyan-400">{integrity.ipsStatus}</span>
+              <span className="text-slate-500">Console Auth</span>
+              <span className="font-medium text-emerald-400">RBAC Active</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">SSL</span>
-              <span className="font-medium text-emerald-400">Valid</span>
+              <span className="text-slate-500">Audit Chain</span>
+              <span className="font-medium text-emerald-400">SHA-256</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">MFA</span>
-              <span className="font-medium text-amber-400">Required</span>
+              <span className="text-slate-500">AI Guard</span>
+              <span className="font-medium text-cyan-400">Enabled</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">VPN</span>
-              <span className="font-medium text-cyan-400">Secure</span>
+              <span className="text-slate-500">Storage</span>
+              <span className="font-medium text-slate-400">JSON (R0.2)</span>
             </div>
           </div>
         </div>
@@ -718,18 +720,32 @@ export function OverviewView({
         <div className="xl:col-span-4 rounded-xl border border-[#1E2636] bg-[#121722] p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white">ประวัติการตอบสนองล่าสุด</h2>
-            <Laptop className="h-4 w-4 text-slate-500" />
+            {onOpenAudit ? (
+              <button
+                type="button"
+                onClick={onOpenAudit}
+                className="text-[11px] font-medium text-blue-400 hover:text-blue-300"
+              >
+                ตรวจ Hash Chain →
+              </button>
+            ) : (
+              <Laptop className="h-4 w-4 text-slate-500" />
+            )}
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">Audit trail จากการสั่งงานจริงในระบบ</p>
+          <p className="mt-0.5 text-xs text-slate-400">Audit trail แบบ SHA-256 hash-chained</p>
 
           <ul className="mt-4 divide-y divide-[#1A2231]">
             {state.auditLog.slice(0, 5).map((item) => (
               <li key={item.id} className="py-3 flex items-start gap-3">
-                <ShieldCheck className="h-4 w-4 text-cyan-400/80 mt-0.5 shrink-0" />
+                <ShieldCheck
+                  className={`h-4 w-4 mt-0.5 shrink-0 ${
+                    item.result === 'denied' ? 'text-rose-400' : 'text-cyan-400/80'
+                  }`}
+                />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-slate-200 leading-snug">{item.action}</p>
                   <p className="mt-0.5 font-mono text-[11px] text-slate-500 truncate">
-                    {item.target} · {item.timestamp}
+                    {item.actor} ({item.actorRole ?? 'seed'}) · {item.timestamp}
                   </p>
                 </div>
               </li>

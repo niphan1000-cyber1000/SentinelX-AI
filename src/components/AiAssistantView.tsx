@@ -5,11 +5,13 @@ import type {
   AiTriageResponse,
   SecurityState,
 } from '../types/security';
+import { authFetch } from '../utils/apiClient';
 
 interface AiAssistantViewProps {
   state: SecurityState;
   initialIncidentId?: string | null;
   onClearInitialIncident?: () => void;
+  canAnalyze?: boolean;
   onStateChange: (nextState: SecurityState) => void;
   onNotify: (message: string, tone?: 'info' | 'error') => void;
 }
@@ -24,6 +26,7 @@ export function AiAssistantView({
   state,
   initialIncidentId,
   onClearInitialIncident,
+  canAnalyze = true,
   onStateChange,
   onNotify,
 }: AiAssistantViewProps) {
@@ -63,7 +66,7 @@ export function AiAssistantView({
     setTriageError(null);
     setTriageResult(null);
     try {
-      const res = await fetch('/api/ai/triage', {
+      const res = await authFetch('/api/ai/triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -90,7 +93,7 @@ export function AiAssistantView({
     const rule = triageResult.suggestedFirewallRule;
     setApplyingRule(true);
     try {
-      const res = await fetch('/api/firewall/rules', {
+      const res = await authFetch('/api/firewall/rules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -139,7 +142,7 @@ export function AiAssistantView({
     setChatError(null);
 
     try {
-      const res = await fetch('/api/ai/chat', {
+      const res = await authFetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -235,7 +238,7 @@ export function AiAssistantView({
 
           <button
             type="button"
-            disabled={triageBusy || (!selectedIncidentId && !rawLogInput.trim())}
+            disabled={!canAnalyze || triageBusy || (!selectedIncidentId && !rawLogInput.trim())}
             onClick={() => runTriage(selectedIncidentId, rawLogInput)}
             className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#5B4BDB] to-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-50"
           >
@@ -303,11 +306,20 @@ export function AiAssistantView({
                 </ol>
               </div>
 
+              {triageResult.securityWarnings && triageResult.securityWarnings.length > 0 && (
+                <div className="space-y-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+                  <p className="font-semibold text-amber-300">คำเตือนความปลอดภัย (Prompt Guard):</p>
+                  {triageResult.securityWarnings.map((w, i) => (
+                    <p key={i}>{w}</p>
+                  ))}
+                </div>
+              )}
+
               {triageResult.suggestedFirewallRule && (
                 <div className="rounded-lg border border-indigo-500/30 bg-[#151A2C] p-4 space-y-3">
                   <div>
                     <p className="text-xs font-semibold text-white">
-                      กฎ Firewall ที่แนะนำ: {triageResult.suggestedFirewallRule.name}
+                      กฎ Firewall ที่แนะนำ (Human Approval Required): {triageResult.suggestedFirewallRule.name}
                     </p>
                     <p className="mt-1 font-mono text-xs text-cyan-300">
                       {triageResult.suggestedFirewallRule.action.toUpperCase()} ·{' '}
@@ -323,12 +335,12 @@ export function AiAssistantView({
                   </div>
                   <button
                     type="button"
-                    disabled={applyingRule}
+                    disabled={!canAnalyze || applyingRule}
                     onClick={handleApplySuggestedRule}
                     className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    {applyingRule ? 'กำลังเพิ่มกฎ...' : 'นำกฎนี้ไปใช้ใน Firewall ทันที'}
+                    {applyingRule ? 'กำลังเพิ่มกฎ...' : 'อนุมัติและเพิ่มกฎลง Policy (Sim)'}
                   </button>
                 </div>
               )}
@@ -403,15 +415,16 @@ export function AiAssistantView({
           >
             <input
               type="text"
+              disabled={!canAnalyze}
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="สอบถามเกี่ยวกับ Incident, Endpoint หรือการป้องกัน..."
+              placeholder={canAnalyze ? 'สอบถามเกี่ยวกับ Incident, Endpoint หรือการป้องกัน...' : 'บัญชี viewer ไม่สามารถเรียกใช้ AI Chat ได้'}
               aria-label="พิมพ์คำถามถึง AI Security Assistant"
-              className="flex-1 rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              className="flex-1 rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none disabled:opacity-45"
             />
             <button
               type="submit"
-              disabled={chatBusy || !chatInput.trim()}
+              disabled={!canAnalyze || chatBusy || !chatInput.trim()}
               aria-label="ส่งข้อความ"
               className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50 whitespace-nowrap"
             >

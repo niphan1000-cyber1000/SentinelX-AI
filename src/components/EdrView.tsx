@@ -8,12 +8,14 @@ import {
   X,
 } from 'lucide-react';
 import type { Endpoint, EndpointProcess, SecurityState } from '../types/security';
+import { authFetch } from '../utils/apiClient';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface EdrViewProps {
   state: SecurityState;
   initialSelectedEndpointId?: string | null;
   onClearInitialSelection?: () => void;
+  canRespond?: boolean;
   onStateChange: (nextState: SecurityState) => void;
   onNotify: (message: string, tone?: 'info' | 'error') => void;
 }
@@ -22,6 +24,7 @@ export function EdrView({
   state,
   initialSelectedEndpointId,
   onClearInitialSelection,
+  canRespond = true,
   onStateChange,
   onNotify,
 }: EdrViewProps) {
@@ -74,7 +77,7 @@ export function EdrView({
     if (!pendingIsolate) return;
     setBusyKey(`isolate-${pendingIsolate.endpoint.id}`);
     try {
-      const res = await fetch(`/api/endpoints/${pendingIsolate.endpoint.id}/isolate`, {
+      const res = await authFetch(`/api/endpoints/${pendingIsolate.endpoint.id}/isolate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isolate: pendingIsolate.isolate }),
@@ -102,7 +105,7 @@ export function EdrView({
     if (!pendingKill) return;
     setBusyKey(`kill-${pendingKill.process.pid}`);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/endpoints/${pendingKill.endpoint.id}/processes/${pendingKill.process.pid}/kill`,
         { method: 'POST' },
       );
@@ -126,7 +129,7 @@ export function EdrView({
   const handleQuickBlockIp = async (ip: string, direction: 'inbound' | 'outbound') => {
     setBusyKey(`block-${ip}`);
     try {
-      const res = await fetch('/api/firewall/quick-block', {
+      const res = await authFetch('/api/firewall/quick-block', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -159,7 +162,12 @@ export function EdrView({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
+    <div className="space-y-4">
+      <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-2 text-xs text-amber-200/90">
+        <strong>Simulation Notice:</strong> คำสั่ง Isolate และ Kill Process บันทึกสถานะและ Audit Chain จริงบนเซิร์ฟเวอร์ แต่ยังไม่ได้ส่งคำสั่งไปยัง Windows Agent/Process API จริง (แผน R0.3–R0.6)
+        {!canRespond && ' · บัญชีของคุณอยู่ในโหมด Read-Only (viewer)'}
+      </p>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
       {/* Left: Device Inventory */}
       <div className="xl:col-span-5 rounded-xl border border-[#1E2636] bg-[#121722] overflow-hidden">
         <div className="border-b border-[#1E2636] p-4 space-y-3">
@@ -280,24 +288,26 @@ export function EdrView({
                 {selectedEndpoint.status === 'isolated' ? (
                   <button
                     type="button"
+                    disabled={!canRespond}
                     onClick={() =>
                       setPendingIsolate({ endpoint: selectedEndpoint, isolate: false })
                     }
-                    className="inline-flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 whitespace-nowrap"
+                    className="inline-flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-40 whitespace-nowrap"
                   >
                     <ShieldCheck className="h-4 w-4" />
-                    ปลด Isolate เครื่อง
+                    ปลด Isolate (Sim)
                   </button>
                 ) : (
                   <button
                     type="button"
+                    disabled={!canRespond}
                     onClick={() =>
                       setPendingIsolate({ endpoint: selectedEndpoint, isolate: true })
                     }
-                    className="inline-flex items-center gap-2 rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
+                    className="inline-flex items-center gap-2 rounded-md bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-40 whitespace-nowrap"
                   >
                     <ShieldAlert className="h-4 w-4" />
-                    Isolate เครื่อง
+                    Isolate เครื่อง (Sim)
                   </button>
                 )}
                 <button
@@ -390,17 +400,18 @@ export function EdrView({
                           ) : (
                             <button
                               type="button"
+                              disabled={!canRespond}
                               onClick={() =>
                                 setPendingKill({ endpoint: selectedEndpoint, process: proc })
                               }
                               aria-label={`ยุติโปรเซส ${proc.name} PID ${proc.pid}`}
-                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-35 ${
                                 proc.risk === 'normal'
                                   ? 'border-[#2A3447] text-slate-300 hover:border-rose-500/40 hover:text-rose-300'
                                   : 'border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
                               }`}
                             >
-                              Kill Process
+                              Kill (Sim)
                             </button>
                           )}
                         </td>
@@ -456,9 +467,9 @@ export function EdrView({
                             ) : (
                               <button
                                 type="button"
-                                disabled={busyKey === `block-${conn.remoteIp}`}
+                                disabled={!canRespond || busyKey === `block-${conn.remoteIp}`}
                                 onClick={() => handleQuickBlockIp(conn.remoteIp, conn.direction)}
-                                className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+                                className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/25 disabled:opacity-35"
                               >
                                 <Ban className="h-3 w-3" />
                                 Block IP
@@ -541,6 +552,7 @@ export function EdrView({
         onConfirm={handleConfirmKill}
         onCancel={() => setPendingKill(null)}
       />
+      </div>
     </div>
   );
 }
