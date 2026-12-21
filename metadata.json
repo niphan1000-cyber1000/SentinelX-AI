@@ -1,0 +1,6 @@
+{
+  "name": "SentinelX AI",
+  "description": "Unified AI Security Platform — AI-Powered Firewall, EDR & Threat Response",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
