@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AuthStatusResponse,
   AuthUser,
@@ -15,15 +15,112 @@ import { ArchitectureView } from './components/ArchitectureView';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { AuthGate } from './components/AuthGate';
 import { SecurityAccessModal } from './components/SecurityAccessModal';
+import { RoleSwitcherBar, useDemoAuth } from './auth/staticDemoAuth';
 import { authFetch, setAuthToken, setUnauthorizedHandler } from './utils/apiClient';
 
+function createStaticDemoState(): SecurityState {
+  const now = new Date().toISOString();
+  return {
+    endpoints: [
+      {
+        id: 'ep-01',
+        hostname: 'WS-FIN-014.corp.local',
+        ipAddress: '10.20.14.114',
+        os: 'Windows 11 Pro 24H2',
+        status: 'online',
+        riskLevel: 'high',
+        agentVersion: '0.2.1-sim',
+        lastSeen: now,
+        user: 'somwang.r',
+        processes: [],
+      },
+      {
+        id: 'ep-02',
+        hostname: 'SRV-APP-003.corp.local',
+        ipAddress: '10.20.8.43',
+        os: 'Windows Server 2022',
+        status: 'online',
+        riskLevel: 'critical',
+        agentVersion: '0.2.1-sim',
+        lastSeen: now,
+        user: 'svc-app-runner',
+        processes: [],
+      },
+      {
+        id: 'ep-03',
+        hostname: 'WS-HR-009.corp.local',
+        ipAddress: '10.20.22.89',
+        os: 'Windows 11 Enterprise',
+        status: 'isolated',
+        riskLevel: 'medium',
+        agentVersion: '0.2.1-sim',
+        lastSeen: now,
+        user: 'hr.ops02',
+        processes: [],
+      },
+    ],
+    firewallRules: [
+      {
+        id: 'fw-101',
+        name: 'Block Outbound SMB / RPC Lateral Movement',
+        direction: 'outbound',
+        protocol: 'TCP',
+        port: '445,135,139',
+        sourceIp: '10.20.0.0/16',
+        destinationIp: '0.0.0.0/0',
+        action: 'block',
+        enabled: true,
+        hitCount: 148,
+      },
+      {
+        id: 'fw-102',
+        name: 'Allow HTTPS Telemetry & AI Triage API',
+        direction: 'outbound',
+        protocol: 'TCP',
+        port: '443',
+        sourceIp: '10.20.0.0/16',
+        destinationIp: '0.0.0.0/0',
+        action: 'allow',
+        enabled: true,
+        hitCount: 4920,
+      },
+    ],
+    incidents: [
+      {
+        id: 'INC-2026-084',
+        title: 'Suspicious PowerShell Encoded Command & C2 Beacon',
+        severity: 'critical',
+        status: 'open',
+        sourceIp: '10.20.14.114',
+        targetHostname: 'WS-FIN-014.corp.local',
+        detectedAt: now,
+        summary: 'Detected encoded PowerShell execution and suspicious external beacon.',
+      },
+      {
+        id: 'INC-2026-085',
+        title: 'Repeated Port Scan on Internal Subnet',
+        severity: 'high',
+        status: 'investigating',
+        sourceIp: '10.20.8.43',
+        targetHostname: 'SRV-APP-003.corp.local',
+        detectedAt: now,
+        summary: 'Repeated internal port scan detected across subnet.',
+      },
+    ],
+  } as unknown as SecurityState;
+}
+
 export default function App() {
+  const { user: demoUser, isStaticMode, resetDemoSession } = useDemoAuth();
+
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
   const [section, setSection] = useState<NavSection>('overview');
-  const [state, setState] = useState<SecurityState | null>(null);
+  const [state, setState] = useState<SecurityState | null>(() =>
+    isStaticMode ? createStaticDemoState() : null,
+  );
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -40,6 +137,28 @@ export default function App() {
   const [resetting, setResetting] = useState(false);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
+  const effectiveUser = useMemo<AuthUser | null>(() => {
+    if (isStaticMode) {
+      return {
+        username: demoUser.username,
+        role: demoUser.role,
+      } as AuthUser;
+    }
+    return authUser;
+  }, [isStaticMode, demoUser, authUser]);
+
+  const effectiveAuthStatus = useMemo<AuthStatusResponse | null>(() => {
+    if (isStaticMode && effectiveUser) {
+      return {
+        initialized: true,
+        setupRequired: false,
+        envPasscodeEnabled: false,
+        sessionUser: effectiveUser,
+      } as AuthStatusResponse;
+    }
+    return authStatus;
+  }, [isStaticMode, effectiveUser, authStatus]);
+
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => {
     setToast({ message, tone });
   }, []);
@@ -51,6 +170,11 @@ export default function App() {
   }, [toast]);
 
   const checkAuthStatus = useCallback(async () => {
+    if (isStaticMode) {
+      setAuthChecked(true);
+      setLoadError(null);
+      return;
+    }
     try {
       const res = await authFetch('/api/auth/status');
       if (res.ok) {
@@ -59,47 +183,61 @@ export default function App() {
         setAuthUser(status.sessionUser);
       }
     } catch {
-      setLoadError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ยืนยันตัวตนได้');
+      setLoadError('Auth server unreachable');
     } finally {
       setAuthChecked(true);
     }
-  }, []);
+  }, [isStaticMode]);
 
   useEffect(() => {
+    if (isStaticMode) {
+      setAuthChecked(true);
+      setLoadError(null);
+      setState((prev) => prev ?? createStaticDemoState());
+      return;
+    }
+
     setUnauthorizedHandler(() => {
       setAuthToken(null);
       setAuthUser(null);
       setState(null);
-      notify('Session หมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่อีกครั้ง', 'error');
+      notify('Session expired or revoked. Please sign in again.', 'error');
       void checkAuthStatus();
     });
     void checkAuthStatus();
     return () => setUnauthorizedHandler(null);
-  }, [checkAuthStatus, notify]);
+  }, [isStaticMode, checkAuthStatus, notify]);
 
-  const fetchState = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await authFetch('/api/state');
-      if (res.status === 401) return;
-      if (!res.ok) throw new Error('ไม่สามารถโหลดข้อมูลสถานะระบบได้');
-      const data = (await res.json()) as SecurityState;
-      setState(data);
-    } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์',
-      );
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
+  const fetchState = useCallback(
+    async (silent = false) => {
+      if (isStaticMode) {
+        setLoadError(null);
+        setState((prev) => prev ?? createStaticDemoState());
+        return;
+      }
+
+      if (!silent) setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await authFetch('/api/state');
+        if (res.status === 401) return;
+        if (!res.ok) throw new Error('Failed to load security state');
+        const data = (await res.json()) as SecurityState;
+        setState(data);
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : 'Failed to connect to server');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [isStaticMode],
+  );
 
   useEffect(() => {
-    if (authUser) {
+    if (effectiveUser) {
       void fetchState();
     }
-  }, [authUser, fetchState]);
+  }, [effectiveUser, fetchState]);
 
   const handleAuthenticated = (token: string, user: AuthUser) => {
     setAuthToken(token);
@@ -109,10 +247,18 @@ export default function App() {
         ? { ...prev, initialized: true, setupRequired: false, sessionUser: user }
         : { initialized: true, setupRequired: false, envPasscodeEnabled: false, sessionUser: user },
     );
-    notify(`เข้าสู่ระบบสำเร็จในสิทธิ์ ${user.role.toUpperCase()} (${user.username})`);
+    notify(`Signed in as ${user.role.toUpperCase()} (${user.username})`);
   };
 
   const handleLogout = async () => {
+    if (isStaticMode) {
+      resetDemoSession();
+      setState(createStaticDemoState());
+      setSecurityModalOpen(false);
+      notify('Static Demo session reset to defaults');
+      return;
+    }
+
     try {
       await authFetch('/api/auth/logout', { method: 'POST' });
     } catch {
@@ -165,7 +311,7 @@ export default function App() {
           (i) => i.severity === 'critical' && i.status === 'open',
         ).length;
         notify(
-          `[Simulation] Deep Scan เสร็จสิ้น: พบ ${highRisk} เครื่องความเสี่ยงสูง และ ${openCrit} Incident ระดับ Critical`,
+          `[Simulation] Deep Scan complete: ${highRisk} high-risk hosts, ${openCrit} critical incidents`,
         );
       }
     }, 650);
@@ -173,23 +319,30 @@ export default function App() {
 
   const handleSync = async () => {
     await fetchState(true);
-    notify('ซิงค์ข้อมูล Telemetry จำลองล่าสุดแล้ว');
+    notify('Synced latest simulated telemetry');
   };
 
   const handleResetDemo = async () => {
     setResetting(true);
     try {
+      if (isStaticMode) {
+        setState(createStaticDemoState());
+        setResetOpen(false);
+        notify('Restored default Static Demo dataset');
+        return;
+      }
+
       const res = await authFetch('/api/state/reset', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
-        notify(data.error || 'ไม่สามารถรีเซ็ตข้อมูลได้', 'error');
+        notify(data.error || 'Failed to reset state', 'error');
         return;
       }
       setState(data as SecurityState);
       setResetOpen(false);
-      notify('คืนค่าข้อมูลตัวอย่างเริ่มต้นเรียบร้อยแล้ว');
+      notify('Restored default demo dataset');
     } catch {
-      notify('เกิดข้อผิดพลาดระหว่างรีเซ็ตข้อมูล', 'error');
+      notify('Error occurred while resetting state', 'error');
     } finally {
       setResetting(false);
     }
@@ -213,12 +366,12 @@ export default function App() {
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-[#0B0E14] text-slate-400 flex items-center justify-center text-sm">
-        กำลังตรวจสอบสถานะความปลอดภัยของ SentinelX AI...
+        Checking SentinelX AI security state...
       </div>
     );
   }
 
-  if (!authUser || !authStatus) {
+  if (!effectiveUser || !effectiveAuthStatus) {
     return (
       <AuthGate
         status={
@@ -234,10 +387,12 @@ export default function App() {
     );
   }
 
-  const canMutate = authUser.role === 'admin' || authUser.role === 'analyst';
+  const canMutate = effectiveUser.role === 'admin' || effectiveUser.role === 'analyst';
 
   return (
     <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col">
+      <RoleSwitcherBar />
+
       <TopNav
         activeSection={section}
         onSelect={setSection}
@@ -247,7 +402,7 @@ export default function App() {
         onDeepScan={() => void handleDeepScan()}
         onOpenReset={() => setResetOpen(true)}
         onOpenSecurity={() => setSecurityModalOpen(true)}
-        authUser={authUser}
+        authUser={effectiveUser}
         scanning={scanning}
       />
 
@@ -257,21 +412,23 @@ export default function App() {
           <p className="text-slate-400">
             <span className="font-mono font-semibold text-amber-300">R0.2.1 Simulation Mode</span>
             {' · '}
-            Auth/RBAC/Trusted Proxy/Prompt Guard/Append-Only Audit Checkpoint ทำงานจริงบนเซิร์ฟเวอร์ — Firewall WFP และ Windows EDR ยังเป็นข้อมูลจำลอง
+            {isStaticMode
+              ? 'GitHub Pages Static Demo (Auto Demo Login + Client Mock State — no Auth Server required)'
+              : 'Auth/RBAC/Trusted Proxy/Prompt Guard/Append-Only Audit Checkpoint active on server — Firewall WFP & Windows EDR simulated'}
           </p>
           <button
             type="button"
             onClick={() => setSecurityModalOpen(true)}
             className="font-mono text-blue-400 hover:text-blue-300 whitespace-nowrap"
           >
-            @{authUser.username} ({authUser.role}) · Audit &amp; Access →
+            @{effectiveUser.username} ({effectiveUser.role}) · Audit &amp; Access →
           </button>
         </div>
       </div>
 
       <main className="flex-1 mx-auto w-full max-w-[1480px] px-4 py-5 sm:px-6 sm:py-6">
         {loading ? (
-          <div className="space-y-5" aria-label="กำลังโหลดข้อมูล">
+          <div className="space-y-5" aria-label="Loading state">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[1, 2, 3, 4].map((n) => (
                 <div
@@ -291,14 +448,14 @@ export default function App() {
           </div>
         ) : loadError || !state ? (
           <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-6 text-sm text-rose-200">
-            <p className="font-semibold">ไม่สามารถโหลดข้อมูล SentinelX AI ได้</p>
+            <p className="font-semibold">Failed to load SentinelX AI state</p>
             <p className="mt-1">{loadError}</p>
             <button
               type="button"
               onClick={() => void fetchState()}
               className="mt-4 rounded-md bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500"
             >
-              ลองใหม่อีกครั้ง
+              Retry
             </button>
           </div>
         ) : (
@@ -376,7 +533,7 @@ export default function App() {
 
       <SecurityAccessModal
         open={securityModalOpen}
-        user={authUser}
+        user={effectiveUser}
         onClose={() => setSecurityModalOpen(false)}
         onLogout={() => void handleLogout()}
         onNotify={notify}
@@ -384,9 +541,9 @@ export default function App() {
 
       <ConfirmDialog
         open={resetOpen}
-        title="รีเซ็ตข้อมูลกลับสู่ค่าเริ่มต้น"
-        description="กฎ Firewall, สถานะ Isolate/Kill Process และบันทึกเหตุการณ์ที่แก้ไขไว้จะถูกคืนค่าเป็นชุดข้อมูลตัวอย่างเริ่มต้นทั้งหมด"
-        confirmLabel="ยืนยันรีเซ็ต"
+        title="Reset Demo State"
+        description="Firewall rules, endpoint isolation/process actions, and incident updates will be restored to the default demo dataset."
+        confirmLabel="Confirm Reset"
         tone="primary"
         busy={resetting}
         onConfirm={handleResetDemo}
