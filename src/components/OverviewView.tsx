@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -56,13 +56,13 @@ export function OverviewView({
   onOpenAudit,
 }: OverviewViewProps) {
   const [topoRange, setTopoRange] = useState<'ALL' | '1H' | '24H' | '7D'>('24H');
-  const [hoveredIdx, setHoveredIdx] = useState<number>(Math.max(state.trafficSeries.length - 3, 0));
+  const [hoveredIdx, setHoveredIdx] = useState<number>(Math.max((state.trafficSeries ?? []).length - 3, 0));
 
   const metrics = computeDashboardMetrics(state.endpoints, state.firewallRules, state.incidents);
   const threat = computeGlobalThreatLevel(state.incidents, state.endpoints);
   const integrity = computeSystemIntegrity(state.endpoints, state.firewallRules, state.incidents);
 
-  const series = state.trafficSeries;
+  const series = Array.isArray(state.trafficSeries) ? state.trafficSeries : [];
   const totalBlocked = series.reduce((s, b) => s + b.blocked, 0);
   const totalAllowed = series.reduce((s, b) => s + b.allowed, 0);
 
@@ -105,7 +105,7 @@ export function OverviewView({
     .join(' ');
 
   const topIncident =
-    [...state.incidents].sort((a, b) => {
+    [...(Array.isArray(state.incidents) ? state.incidents : [])].sort((a, b) => {
       const rank = { critical: 0, high: 1, medium: 2, low: 3 };
       return rank[a.severity] - rank[b.severity];
     })[0] ?? null;
@@ -181,7 +181,7 @@ export function OverviewView({
           </p>
           <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-400 tabular-nums">
             <TrendingUp className="h-3 w-3" />
-            Critical {metrics.criticalIncidents} · รวมทั้งหมด {state.incidents.length} รายการ
+            Critical {metrics.criticalIncidents} · Total {Array.isArray(state.incidents) ? state.incidents.length : 0} incidents
           </p>
         </button>
 
