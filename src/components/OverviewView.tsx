@@ -89,7 +89,7 @@ export function OverviewView({
   const cPadX = 18;
   const cPadTop = 26;
   const cPadBottom = 20;
-  const maxVal = Math.max(...chartPoints.map((p) => Math.max(p.actual, p.predicted)), 100) * 1.15;
+  const maxVal = Math.max(...(chartPoints ?? []).map((p) => Math.max(p.actual, p.predicted)), 100) * 1.15;
   const xAt = (i: number) =>
     chartPoints.length > 1
       ? cPadX + (i / (chartPoints.length - 1)) * (cw - cPadX * 2)
@@ -435,7 +435,7 @@ export function OverviewView({
                   />
                 )}
 
-                {chartPoints.map((p, i) => (
+                {(chartPoints ?? []).map((p, i) => (
                   <g
                     key={p.label}
                     onMouseEnter={() => setHoveredIdx(i)}
@@ -546,7 +546,7 @@ export function OverviewView({
               <circle cx="200" cy="148" r="46" fill="#0F1D36" fillOpacity="0.45" stroke="#2563EB" strokeOpacity="0.45" />
 
               {/* Links from central hub to real endpoint nodes */}
-              {visibleEndpoints.map((ep, idx) => {
+              {(visibleEndpoints ?? []).map((ep, idx) => {
                 const pos = TOPO_POSITIONS[idx % TOPO_POSITIONS.length];
                 const stroke =
                   ep.status === 'isolated'
@@ -584,7 +584,7 @@ export function OverviewView({
               </g>
 
               {/* Clickable Endpoint Nodes */}
-              {visibleEndpoints.map((ep, idx) => {
+              {(visibleEndpoints ?? []).map((ep, idx) => {
                 const pos = TOPO_POSITIONS[idx % TOPO_POSITIONS.length];
                 const color =
                   ep.status === 'isolated'
@@ -672,7 +672,7 @@ export function OverviewView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1A2231] text-sm">
-                {priorityIncidents.map((inc) => (
+                {(priorityIncidents ?? []).map((inc) => (
                   <tr key={inc.id} className="hover:bg-white/[0.03] transition-colors">
                     <td className="px-5 py-3 w-[38%] max-w-[280px]">
                       <button
@@ -735,7 +735,7 @@ export function OverviewView({
           <p className="mt-0.5 text-xs text-slate-400">Audit trail แบบ SHA-256 hash-chained</p>
 
           <ul className="mt-4 divide-y divide-[#1A2231]">
-            {state.auditLog.slice(0, 5).map((item) => (
+            {(state.auditLog ?? []).slice(0, 5).map((item) => (
               <li key={item.id} className="py-3 flex items-start gap-3">
                 <ShieldCheck
                   className={`h-4 w-4 mt-0.5 shrink-0 ${

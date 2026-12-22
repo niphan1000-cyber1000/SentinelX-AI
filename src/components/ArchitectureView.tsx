@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import type {
   ArchitectureSelection,
@@ -318,7 +318,7 @@ export function ArchitectureView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1A2231] text-sm">
-                {plan.stack.map((item) => (
+                {(plan?.stack ?? []).map((item) => (
                   <tr key={item.layer}>
                     <td className="px-6 py-3 font-medium text-slate-200 align-top whitespace-nowrap">
                       {item.layer}
@@ -341,7 +341,7 @@ export function ArchitectureView() {
             <h2 className="text-sm font-semibold text-white">Roadmap การพัฒนา (Phase 0 – 6)</h2>
           </div>
           <div className="divide-y divide-[#1A2231]">
-            {plan.roadmap.map((item) => (
+            {(plan?.roadmap ?? []).map((item) => (
               <div key={item.phase} className="px-6 py-3.5 flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white">

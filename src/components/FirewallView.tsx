@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -254,8 +254,8 @@ export function FirewallView({
     }
   };
 
-  const enabledCount = state.firewallRules.filter((r) => r.enabled).length;
-  const blockCount = state.firewallRules.filter((r) => r.action === 'block').length;
+  const enabledCount = (state.firewallRules ?? []).filter((r) => r.enabled).length;
+  const blockCount = (state.firewallRules ?? []).filter((r) => r.action === 'block').length;
 
   return (
     <div className="space-y-5">
@@ -267,9 +267,9 @@ export function FirewallView({
         >
           {(
             [
-              ['rules', `กฎนโยบาย (${state.firewallRules.length})`],
+              ['rules', `กฎนโยบาย (${(state.firewallRules ?? []).length})`],
               ['simulator', 'ทดสอบกฎ (Simulator)'],
-              ['logs', `Network Traffic (${state.trafficLogs.length})`],
+              ['logs', `Network Traffic (${(state.trafficLogs ?? []).length})`],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -397,7 +397,7 @@ export function FirewallView({
                     </td>
                   </tr>
                 ) : (
-                  filteredRules.map((rule, index) => (
+                  (filteredRules ?? []).map((rule, index) => (
                     <tr
                       key={rule.id}
                       className={`transition-colors hover:bg-white/[0.03] ${
@@ -661,7 +661,7 @@ export function FirewallView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1A2231] text-sm">
-                {state.trafficLogs.map((log) => (
+                {(state.trafficLogs ?? []).map((log) => (
                   <tr key={log.id} className="hover:bg-white/[0.03]">
                     <td className="px-5 py-3 font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
                       {log.timestamp}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { Ban, Bot, Cpu, Send, ShieldAlert } from 'lucide-react';
 import type {
   IncidentSeverity,
@@ -190,7 +190,7 @@ export function IncidentsView({
         </div>
 
         <ul className="divide-y divide-[#1A2231]">
-          {filteredIncidents.map((inc) => (
+          {(filteredIncidents ?? []).map((inc) => (
             <li key={inc.id}>
               <button
                 type="button"
@@ -313,7 +313,7 @@ export function IncidentsView({
             <div className="p-6 space-y-4">
               <h3 className="text-xs font-semibold text-slate-400">ไทม์ไลน์เหตุการณ์</h3>
               <ol className="space-y-3">
-                {selected.timeline.map((evt) => (
+                {(selected?.timeline ?? []).map((evt) => (
                   <li key={evt.id} className="flex items-start gap-3 text-sm">
                     <span className="font-mono text-xs text-slate-500 tabular-nums shrink-0 mt-0.5 w-16">
                       {evt.timestamp}

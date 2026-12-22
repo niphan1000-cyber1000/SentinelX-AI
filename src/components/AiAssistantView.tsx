@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { AlertCircle, Bot, Loader2, Plus, Send } from 'lucide-react';
 import type {
   AiChatMessage,
@@ -195,7 +195,7 @@ export function AiAssistantView({
               className="mt-1 w-full rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
             >
               <option value="">-- วิเคราะห์เฉพาะ Log ที่วางด้านล่าง --</option>
-              {state.incidents.map((inc) => (
+              {(state.incidents ?? []).map((inc) => (
                 <option key={inc.id} value={inc.id}>
                   {inc.id} · [{inc.severity.toUpperCase()}] {inc.title}
                 </option>
@@ -300,7 +300,7 @@ export function AiAssistantView({
               <div>
                 <h3 className="text-xs font-semibold text-slate-400">ขั้นตอนแก้ไขที่แนะนำ</h3>
                 <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-sm text-slate-300">
-                  {triageResult.remediationSteps.map((step, i) => (
+                  {(triageResult?.remediationSteps ?? []).map((step, i) => (
                     <li key={i}>{step}</li>
                   ))}
                 </ol>
@@ -309,7 +309,7 @@ export function AiAssistantView({
               {triageResult.securityWarnings && triageResult.securityWarnings.length > 0 && (
                 <div className="space-y-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-200">
                   <p className="font-semibold text-amber-300">คำเตือนความปลอดภัย (Prompt Guard):</p>
-                  {triageResult.securityWarnings.map((w, i) => (
+                  {(triageResult?.securityWarnings ?? []).map((w, i) => (
                     <p key={i}>{w}</p>
                   ))}
                 </div>
@@ -358,7 +358,7 @@ export function AiAssistantView({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          {messages.map((msg) => (
+          {(messages ?? []).map((msg) => (
             <div
               key={msg.id}
               className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}

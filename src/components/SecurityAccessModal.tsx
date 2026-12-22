@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -427,14 +427,14 @@ export function SecurityAccessModal({
                           กำลังโหลดรายชื่อ...
                         </td>
                       </tr>
-                    ) : users.length === 0 ? (
+                    ) : (users ?? []).length === 0 ? (
                       <tr>
                         <td colSpan={3} className="px-4 py-6 text-center text-slate-400">
                           ยังไม่มีบัญชีที่จัดเก็บในฐานข้อมูลผู้ใช้ (กำลังใช้งานผ่าน Env Admin)
                         </td>
                       </tr>
                     ) : (
-                      users.map((u) => (
+                      (users ?? []).map((u) => (
                         <tr key={u.id}>
                           <td className="px-4 py-2.5">
                             <p className="font-medium text-slate-100">{u.displayName}</p>

@@ -36,6 +36,8 @@ function createStaticDemoState(): SecurityState {
           cpuPercent: 68,
           memoryPercent: 74,
         processes: [],
+          connections: [],
+          persistence: [],
       },
       {
         id: 'ep-02',
@@ -51,6 +53,8 @@ function createStaticDemoState(): SecurityState {
           cpuPercent: 72,
           memoryPercent: 81,
         processes: [],
+          connections: [],
+          persistence: [],
       },
       {
         id: 'ep-03',
@@ -66,6 +70,8 @@ function createStaticDemoState(): SecurityState {
           cpuPercent: 52,
           memoryPercent: 61,
         processes: [],
+          connections: [],
+          persistence: [],
       },
     ],
     firewallRules: [

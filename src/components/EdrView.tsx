@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   Search,
@@ -213,7 +213,7 @@ export function EdrView({
               ไม่พบอุปกรณ์ที่ตรงกับเงื่อนไข
             </li>
           ) : (
-            filteredEndpoints.map((ep) => {
+            (filteredEndpoints ?? []).map((ep) => {
               const selected = ep.id === selectedId;
               return (
                 <li key={ep.id}>
@@ -330,9 +330,9 @@ export function EdrView({
             <div className="flex items-center gap-6 border-b border-[#1E2636] px-6 text-xs">
               {(
                 [
-                  ['processes', `Processes (${selectedEndpoint.processes.length})`],
-                  ['connections', `Connections (${selectedEndpoint.connections.length})`],
-                  ['persistence', `Persistence (${selectedEndpoint.persistence.length})`],
+                  ['processes', `Processes (${(selectedEndpoint.processes ?? []).length})`],
+                  ['connections', `Connections (${(selectedEndpoint.connections ?? []).length})`],
+                  ['persistence', `Persistence (${(selectedEndpoint.persistence ?? []).length})`],
                 ] as const
               ).map(([tab, label]) => (
                 <button
@@ -363,7 +363,7 @@ export function EdrView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1A2231] text-sm">
-                    {selectedEndpoint.processes.map((proc) => (
+                    {(selectedEndpoint.processes ?? []).map((proc) => (
                       <tr
                         key={proc.pid}
                         className={proc.status === 'terminated' ? 'opacity-45' : 'hover:bg-white/[0.03]'}
@@ -424,7 +424,7 @@ export function EdrView({
 
             {detailTab === 'connections' && (
               <div className="overflow-x-auto">
-                {selectedEndpoint.connections.length === 0 ? (
+                {(selectedEndpoint.connections ?? []).length === 0 ? (
                   <p className="px-6 py-10 text-center text-sm text-slate-400">
                     ไม่พบการเชื่อมต่อเครือข่ายที่เปิดอยู่หรือต้องสงสัยบนเครื่องนี้
                   </p>
@@ -440,7 +440,7 @@ export function EdrView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1A2231] text-sm">
-                      {selectedEndpoint.connections.map((conn) => (
+                      {(selectedEndpoint.connections ?? []).map((conn) => (
                         <tr key={conn.id} className="hover:bg-white/[0.03]">
                           <td className="px-6 py-3 font-mono text-xs text-slate-100 whitespace-nowrap">
                             {conn.remoteIp}
@@ -486,12 +486,12 @@ export function EdrView({
 
             {detailTab === 'persistence' && (
               <div className="divide-y divide-[#1A2231]">
-                {selectedEndpoint.persistence.length === 0 ? (
+                {(selectedEndpoint.persistence ?? []).length === 0 ? (
                   <p className="px-6 py-10 text-center text-sm text-slate-400">
                     ไม่พบรายการ Persistence ที่ผิดปกติบนเครื่องนี้
                   </p>
                 ) : (
-                  selectedEndpoint.persistence.map((item) => (
+                  (selectedEndpoint.persistence ?? []).map((item) => (
                     <div key={item.id} className="px-6 py-4 flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-white">
